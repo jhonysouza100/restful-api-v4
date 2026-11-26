@@ -6,7 +6,7 @@ export class UpdateProductDto extends PartialType(
 ) {
   @ApiProperty({
     example: 1,
-    description: 'ID de la compañía propietaria del producto',
+    description: 'ID de la empresa propietaria del producto',
   })
   tenant_id!: number;
 }

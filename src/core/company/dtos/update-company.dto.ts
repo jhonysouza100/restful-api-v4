@@ -1,6 +1,13 @@
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsOptional, IsString } from 'class-validator';
+import {
+  ArrayUnique,
+  IsBoolean,
+  IsArray,
+  IsInt,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { CreateCompanyDto } from './create-company.dto';
 
 export class CorreoArgentinoDto {
@@ -113,11 +120,24 @@ export class UpdateCompanyDto extends PartialType(CreateCompanyDto) {
   private_keys!: CreatePrivateKeysDto;
 }
 
-export class RootUpdateCompanyDto extends PartialType(UpdateCompanyDto) {
+export class UpdateCompanyAdminsDto {
   @ApiProperty({
-    description: 'Indica si el company está verificado',
+    description:
+      'IDs de administradores asociados a la empresa. Reemplaza la lista actual.',
+    type: [Number],
+    example: [1, 2],
+  })
+  @IsArray()
+  @ArrayUnique()
+  @IsInt({ each: true })
+  adminIds!: number[];
+}
+
+export class UpdateCompanyVerificationDto {
+  @ApiProperty({
+    description: 'Estado de verificación de la empresa',
     example: true,
   })
-  @IsOptional()
-  verified?: boolean;
+  @IsBoolean()
+  verified!: boolean;
 }

@@ -23,9 +23,9 @@ import { ShipmentStatusEnum } from '../shipments/enum/delivery-status.enum';
 import { ShipmentsService } from '../shipments/shipments.service';
 import { FindOrdersQueryDto } from './dto/find-orders-query.dto';
 import {
-    UpdateOrderPaymentDto,
-    UpdateOrderShipmentDto,
-    UpdateOrderStatusDto,
+  UpdateOrderPaymentDto,
+  UpdateOrderShipmentDto,
+  UpdateOrderStatusDto,
 } from './dto/update-order.dto';
 import { OrderStatusEnum } from './enum/order-status.enum';
 import { OrderTopicEnum } from './enum/order-topic.enum';
@@ -388,7 +388,7 @@ export class OrdersService {
       const orderSearched = await this.ordersRepo.findOne({ where: { id: parseInt(preferenceSearched.external_reference) } })
 
       // El tenant persistido en la orden es la fuente canónica. No se debe
-      // procesar un pago asociado a una compañía distinta.
+      // procesar un pago asociado a una empresa distinta.
       if (orderSearched && companySearched?.id !== orderSearched.tenant_id) {
         return;
       }

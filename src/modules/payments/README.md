@@ -29,7 +29,7 @@ IMPORTANTE: `createMercadopagoPreference` es un método de servicio pensado para
 	- back_urls: si no se pasan en el request se construyen usando `company.domain`
 	- external_reference: `order_id.toString()` (para relacionar la preferencia con la orden local)
 	- notification_url: `${env.SERVER_URL}/api/v1/payments/mercadopago/confirm`
-	- statement_descriptor: nombre de la compañía (company.company)
+	- statement_descriptor: nombre de la empresa (company.company)
 
 4. Hace un POST a `https://api.mercadopago.com/checkout/preferences` con Authorization: Bearer {company.private_key}.
 

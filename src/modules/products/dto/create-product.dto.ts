@@ -61,7 +61,7 @@ class ProductColorInterface {
 }
 
 export class CreateProductDto {
-  @ApiProperty({ example: 1, description: 'ID de la compañía propietaria del producto' })
+  @ApiProperty({ example: 1, description: 'ID de la empresa propietaria del producto' })
   tenant_id!: number;
 
   @ApiProperty({ example: 'Laptop', description: 'Nombre del producto' })

@@ -20,7 +20,7 @@ export class RolesGuard implements CanActivate {
     // Obtiene el objeto admin del middleware bearer.guard extraido desde el jwt dela cebecera 'Bearer token'
     const { admin } = context.switchToHttp().getRequest();
 
-    if (admin.role === Role.ADMIN || admin.role === Role.ROOT) return true; // Si el usuario es un ADMIN en adelante, tiene acceso permitido
+    if (admin.role === Role.ROOT) return true; // Si el usuario es un ADMIN en adelante, tiene acceso permitido
 
     return roleParam === admin.role;
   }

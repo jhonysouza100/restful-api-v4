@@ -2,7 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  OneToMany,
+  ManyToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -29,7 +29,7 @@ export class AdminEntity {
   @Column({ type: 'enum', enum: Role, default: Role.ADMIN })
   role!: Role;
 
-  @OneToMany(() => CompanyEntity, (company) => company.admin)
+  @ManyToMany(() => CompanyEntity, (company) => company.admins)
   companies!: CompanyEntity[];
 
   @CreateDateColumn()

@@ -7,10 +7,15 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Raw, Repository } from 'typeorm';
+import { In, QueryFailedError, Raw, Repository } from 'typeorm';
+import { AdminEntity } from '../admins/entities/admin.entity';
 import { AutenticationContext } from '../auth/auth.context';
 import { CreateCompanyDto } from './dtos/create-company.dto';
-import { RootUpdateCompanyDto } from './dtos/update-company.dto';
+import {
+  UpdateCompanyAdminsDto,
+  UpdateCompanyDto,
+  UpdateCompanyVerificationDto,
+} from './dtos/update-company.dto';
 import { CompanyEntity } from './entities/company.entity';
 
 type MySqlDriverError = Error & { code?: string };
@@ -20,13 +25,15 @@ export class CompaniesService {
   constructor(
     @InjectRepository(CompanyEntity)
     private readonly companyRepository: Repository<CompanyEntity>,
+    @InjectRepository(AdminEntity)
+    private readonly adminRepository: Repository<AdminEntity>,
     private readonly autenticationContext: AutenticationContext,
   ) {}
 
   /**
-   * Busca una compañía por su dominio para resolver el tenant.
+   * Busca una empresa por su dominio para resolver el tenant.
    *
-   * @param domain Dominio exacto de la compañía.
+   * @param domain Dominio exacto de la empresa.
    * @returns Los datos requeridos para el tenant, o null si no hay coincidencia.
    */
   async findByDomain(domain: string): Promise<CompanyEntity | null> {
@@ -37,7 +44,7 @@ export class CompaniesService {
   }
 
   /**
-   * Busca una compañía por su clave API para resolver el tenant.
+   * Busca una empresa por su clave API para resolver el tenant.
    *
    * @param apiKey Clave API presentada por el cliente.
    * @returns Los datos requeridos para el tenant, o null si no hay coincidencia.
@@ -56,9 +63,9 @@ export class CompaniesService {
   }
 
   /**
-   * Lista todas las compañías del administrador autenticado, incluidas las que
+   * Lista todas las empresas del administrador autenticado, incluidas las que
    * aún no están verificadas. El índice de administrador permite filtrar las
-   * compañías asociadas y solo se seleccionan los campos públicos requeridos.
+   * empresas asociadas y solo se seleccionan los campos públicos requeridos.
    *
    * @returns Compañías con id, imagen, nombre, dominio y correo de contacto.
    */
@@ -80,26 +87,27 @@ export class CompaniesService {
         'company.email',
         'company.verified',
       ])
-      .where('company.admin_id = :adminId', {
+      .innerJoin('company.admins', 'admin')
+      .where('admin.id = :adminId', {
         adminId: this.autenticationContext.getAdminId(),
       })
       .getMany();
   }
 
   /**
-   * Busca una compañía del administrador autenticado por su identificador.
-   * MySQL puede usar la clave primaria de id y comprobar admin_id para validar
-   * la pertenencia, sin forzar un índice que podría ser menos selectivo.
+   * Busca una empresa del administrador autenticado por su identificador.
+   * La tabla de unión valida que el administrador autenticado tenga acceso.
    *
-   * @param id Identificador numérico de la compañía.
-   * @returns La entidad completa de la compañía encontrada.
+   * @param id Identificador numérico de la empresa.
+   * @returns La entidad completa de la empresa encontrada.
    * @throws NotFoundException si no existe o pertenece a otro administrador.
    */
   async findOneByAdmin(id: number): Promise<CompanyEntity> {
     const company = await this.companyRepository
       .createQueryBuilder('company')
+      .innerJoin('company.admins', 'admin')
       .where('company.id = :id', { id })
-      .andWhere('company.admin_id = :adminId', {
+      .andWhere('admin.id = :adminId', {
         adminId: this.autenticationContext.getAdminId(),
       })
       .getOne();
@@ -112,10 +120,10 @@ export class CompaniesService {
   }
 
   /**
-   * Busca una compañía por el identificador de usuario de Mercado Pago.
+   * Busca una empresa por el identificador de usuario de Mercado Pago.
    *
    * @param userId Identificador del usuario registrado en Mercado Pago.
-   * @returns La compañía encontrada, o null si no hay coincidencia.
+   * @returns La empresa encontrada, o null si no hay coincidencia.
    */
   async findByMercadopagoUserId(
     userId?: string,
@@ -133,10 +141,10 @@ export class CompaniesService {
   }
 
   /**
-   * Busca una compañía por su identificador para uso interno.
+   * Busca una empresa por su identificador para uso interno.
    *
-   * @param id Identificador numérico de la compañía.
-   * @returns La entidad completa de la compañía encontrada.
+   * @param id Identificador numérico de la empresa.
+   * @returns La entidad completa de la empresa encontrada.
    * @throws NotFoundException si no existe.
    */
   async findOneById(id: number): Promise<CompanyEntity> {
@@ -150,10 +158,10 @@ export class CompaniesService {
   }
 
   /**
-   * Comprueba los campos únicos enviados y puede excluir la compañía actual.
+   * Comprueba los campos únicos enviados y puede excluir la empresa actual.
    *
    * @param data Campos únicos incluidos en la operación.
-   * @param excludeId ID de la compañía que se excluye al actualizar.
+   * @param excludeId ID de la empresa que se excluye al actualizar.
    * @throws ConflictException cuando otro registro ya usa alguno de los valores.
    */
   private async verifyUnique(
@@ -180,7 +188,7 @@ export class CompaniesService {
       }
 
       if (await query.getExists()) {
-        throw new ConflictException(`Ya existe una compañía con ese ${label}`);
+        throw new ConflictException(`Ya existe una empresa con ese ${label}`);
       }
     }
   }
@@ -199,7 +207,7 @@ export class CompaniesService {
       (error.driverError as MySqlDriverError).code === 'ER_DUP_ENTRY'
     ) {
       throw new ConflictException(
-        'El nombre, correo o dominio de la compañía ya está registrado',
+        'El nombre, correo o dominio de la empresa ya está registrado',
       );
     }
 
@@ -207,10 +215,10 @@ export class CompaniesService {
   }
 
   /**
-   * Crea una compañía y la vincula al administrador de la petición actual.
+   * Crea una empresa y la vincula al administrador de la petición actual.
    *
-   * @param data Datos validados de la nueva compañía.
-   * @returns La entidad de compañía guardada.
+   * @param data Datos validados de la nueva empresa.
+   * @returns La entidad de empresa guardada.
    * @throws HttpException si el nombre o correo se consideran duplicados.
    */
   async create(data: CreateCompanyDto) {
@@ -218,7 +226,7 @@ export class CompaniesService {
 
     const companyData = {
       ...data,
-      admin: { id: this.autenticationContext.getAdminId() },
+      admins: [{ id: this.autenticationContext.getAdminId() }],
     };
 
     try {
@@ -228,27 +236,55 @@ export class CompaniesService {
     }
   }
 
-  /**
-   * Actualiza una compañía perteneciente al administrador autenticado.
-   *
-   * @param id Identificador numérico de la compañía.
-   * @param data Campos validados que se desean actualizar.
-   * @returns No devuelve valor; actualmente comunica el éxito mediante una
-   *          HttpException con estado HTTP 200.
-   * @throws NotFoundException si la compañía no pertenece al administrador o no existe.
-   * @throws HttpException si la validación de unicidad detecta un conflicto.
-   */
-  async rootUpdate(id: number, data: RootUpdateCompanyDto): Promise<void> {
-    await this.findOneByAdmin(id);
-
+  async updateByAdmin(id: number, data: UpdateCompanyDto): Promise<void> {
+    const company = await this.findOneByAdmin(id);
     await this.verifyUnique(data, id);
 
+    Object.assign(company, data);
+
     try {
-      await this.companyRepository.update({ id }, data);
+      await this.companyRepository.save(company);
     } catch (error: unknown) {
       this.rethrowDuplicateKeyAsConflict(error);
     }
 
     throw new HttpException(`Datos actualizados con éxito`, HttpStatus.OK);
+  }
+
+  async updateVerification(
+    id: number,
+    data: UpdateCompanyVerificationDto,
+  ): Promise<void> {
+    const company = await this.findOneById(id);
+    company.verified = data.verified;
+
+    await this.companyRepository.save(company);
+
+    throw new HttpException(
+      'Estado de verificación actualizado con éxito',
+      HttpStatus.OK,
+    );
+  }
+
+  async updateAdmins(
+    id: number,
+    data: UpdateCompanyAdminsDto,
+  ): Promise<void> {
+    const company = await this.findOneById(id);
+    const admins = data.adminIds.length
+      ? await this.adminRepository.findBy({ id: In(data.adminIds) })
+      : [];
+
+    if (admins.length !== data.adminIds.length) {
+      throw new NotFoundException('Uno o más administradores no existen');
+    }
+
+    company.admins = admins;
+    await this.companyRepository.save(company);
+
+    throw new HttpException(
+      'Administradores de la empresa actualizados con éxito',
+      HttpStatus.OK,
+    );
   }
 }

@@ -527,8 +527,8 @@ export class ProductsService {
       );
     }
 
-    // El ID del administrador no es el ID de la compañía. Filtramos por
-    // compañías propias y obtenemos solo el ID de la relación para duplicarla
+    // El ID del administrador no es el ID de la empresa. Filtramos por
+    // empresas propias y obtenemos solo el ID de la relación para duplicarla
     // sin cargar las credenciales de CompanyEntity.
     const { entities: products, raw } = await this.productsRepo
       .createQueryBuilder('product')

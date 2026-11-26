@@ -219,6 +219,21 @@ async sendEmail() {
 - **Exporta**: Guard, Interceptor y Services se exportan para uso en otros módulos
 - **Multi-company automático**: Servicios que usan `TenantContext` obtienen datos del company actual automáticamente
 
+### Administradores asociados a una empresa
+
+La relación entre `admins` y `companies` es muchos a muchos y se almacena en la
+tabla `admin_companies`. Al crear una empresa, se asocia al administrador
+autenticado. El administrador asociado puede actualizar los datos con
+`PATCH /companies/:id`, excepto el estado de verificación. ROOT actualiza ese
+estado mediante `PATCH /companies/:id/verification` y reemplaza los
+administradores asociados mediante `PATCH /companies/:id/admins` con `adminIds`.
+
+Antes de desplegar esta versión sobre una base existente, ejecutar una vez
+`src/core/company/migrations/20261126-company-admins-many-to-many.sql` contra
+la base de datos. El script copia las asociaciones actuales desde
+`companies.admin_id` y luego elimina esa columna. Debe ejecutarse antes de que
+la aplicación vuelva a iniciar, porque TypeORM tiene `synchronize` habilitado.
+
 ### Métodos No Usados
 - `findAll()` - Traería todos los companies (comentado/no usado)
 - `TenantInterceptor` - Duplicado, el Guard ya maneja el contexto

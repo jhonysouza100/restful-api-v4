@@ -2,11 +2,11 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  JoinColumn,
-  ManyToOne,
+  JoinTable,
+  ManyToMany,
   OneToMany,
   PrimaryGeneratedColumn,
-  UpdateDateColumn
+  UpdateDateColumn,
 } from 'typeorm';
 import { Product } from '../../../modules/products/entities/product.entity';
 import { AdminEntity } from '../../admins/entities/admin.entity';
@@ -41,12 +41,13 @@ export class CompanyEntity {
   @Column({ type: 'json', nullable: true, select: false })
   private_keys!: CreatePrivateKeysDto;
 
-  @ManyToOne(() => AdminEntity, (admin) => admin.companies, {
-    nullable: false,
-    onDelete: 'CASCADE',
+  @ManyToMany(() => AdminEntity, (admin) => admin.companies)
+  @JoinTable({
+    name: 'admin_companies',
+    joinColumn: { name: 'company_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'admin_id', referencedColumnName: 'id' },
   })
-  @JoinColumn({ name: 'admin_id' })
-  admin!: AdminEntity | null;
+  admins!: AdminEntity[];
 
   @OneToMany(() => Product, (product) => product.company)
   products!: Product[];

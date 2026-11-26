@@ -68,13 +68,13 @@ export class ProductsController {
   @ApiOperation({
     summary: 'Crear producto',
     description:
-      'Permite a un administrador crear un producto para una de sus compañías.',
+      'Permite a un administrador crear un producto para una de sus empresas.',
   })
   @ApiQuery({
     name: 'companyId',
     type: Number,
     required: true,
-    description: 'ID de la compañía propietaria del producto.',
+    description: 'ID de la empresa propietaria del producto.',
   })
   @ApiConsumes('multipart/form-data')
   /**
@@ -218,13 +218,13 @@ export class ProductsController {
   @UseRoleAuthToken(Role.ADMIN)
   @ApiOperation({
     summary: 'Actualizar producto',
-    description: 'Actualiza un producto perteneciente a la compañía indicada.',
+    description: 'Actualiza un producto perteneciente a la empresa indicada.',
   })
   @ApiQuery({
     name: 'companyId',
     type: Number,
     required: true,
-    description: 'ID de la compañía propietaria del producto.',
+    description: 'ID de la empresa propietaria del producto.',
   })
   @ApiParam({
     name: 'id',
@@ -285,13 +285,13 @@ export class ProductsController {
   @UseRoleAuthToken(Role.ADMIN)
   @ApiOperation({
     summary: 'Eliminar productos',
-    description: 'Elimina productos pertenecientes a la compañía indicada.',
+    description: 'Elimina productos pertenecientes a la empresa indicada.',
   })
   @ApiQuery({
     name: 'companyId',
     type: Number,
     required: true,
-    description: 'ID de la compañía propietaria de los productos.',
+    description: 'ID de la empresa propietaria de los productos.',
   })
   @ApiParam({
     name: 'id',
