@@ -2,7 +2,6 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, FindOptionsWhere, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
 import { env } from '../../common/config/env.config';
-import { AutenticationContext } from '../../core/auth/auth.context';
 import { CompaniesService } from '../../core/company/companies.service';
 import { TenantContext } from '../../core/tenant/tenant.context';
 import { SendEmailDto } from '../emails/dtos/send-mail.dto';
@@ -37,7 +36,6 @@ export class OrdersService {
     @InjectRepository(Order) private readonly ordersRepo: Repository<Order>,
     private readonly productsService: ProductsService,
     private readonly paymentsService: PaymentsService,
-    private readonly authenticationContext: AutenticationContext,
     private readonly tenantContext: TenantContext,
     private readonly companyService: CompaniesService,
     private readonly shipmentService: ShipmentsService,
@@ -54,7 +52,7 @@ export class OrdersService {
      */
     const where: FindOptionsWhere<Order> = {};
 
-    where.tenant_id = this.authenticationContext.getAdminId();
+    where.tenant_id = query.tenant_id;
 
     if (query.order_id !== undefined) where.id = query.order_id;
     if (query.status !== undefined) where.status = query.status;
@@ -148,13 +146,13 @@ export class OrdersService {
       throw new HttpException('No hay datos para actualizar', HttpStatus.BAD_REQUEST);
     }
 
-    const companyId = this.authenticationContext.getAdminId();
+    const tenant_id = this.tenantContext.getCompanyId();
     let updatedOrder: Order;
     let previousStatus: OrderStatusEnum = OrderStatusEnum.PENDING;
 
     updatedOrder = await this.ordersRepo.manager.transaction(async (manager) => {
       const orderRepository = manager.getRepository(Order);
-      const order = await orderRepository.findOne({ where: { id, tenant_id: companyId } });
+      const order = await orderRepository.findOne({ where: { id, tenant_id: tenant_id } });
 
       if (!order) {
         throw new HttpException('Orden no encontrada', HttpStatus.NOT_FOUND);
@@ -237,8 +235,8 @@ export class OrdersService {
       data.items.map(async (el) => {
         try {
           // Busca y valida si un producto esta activo y/o posee stock y verifica la tenencia
-          const companyId = this.tenantContext.getCompanyId();
-          const productFound = await this.productsService.validateProductForSale(el.item_id, el.quantity, companyId);
+          const tenant_id = this.tenantContext.getCompanyId();
+          const productFound = await this.productsService.validateProductForSale(el.item_id, el.quantity, tenant_id);
 
           // Devuelve un "item" (para crear una nueva "order") con los datos de un producto buscado en la database
           return {

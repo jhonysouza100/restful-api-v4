@@ -44,11 +44,11 @@ export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @Get()
-  @UseRoleAuthToken()
+  @UseRoleAuthToken(Role.ADMIN)
   @ApiOperation({
     summary: 'Consultar órdenes',
     description:
-      'Lista órdenes públicas aplicando filtros opcionales por company, orden, fecha y estado.',
+      'Lista las órdenes de la empresa indicada por tenant_id con filtros opcionales.',
   })
   @ApiOkResponse({
     description: 'Lista de órdenes que coincide con los filtros indicados.',

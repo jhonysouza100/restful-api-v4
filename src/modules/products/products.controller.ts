@@ -71,7 +71,7 @@ export class ProductsController {
       'Permite a un administrador crear un producto para una de sus empresas.',
   })
   @ApiQuery({
-    name: 'companyId',
+    name: 'tenant_id',
     type: Number,
     required: true,
     description: 'ID de la empresa propietaria del producto.',
@@ -112,6 +112,7 @@ export class ProductsController {
     ]),
   )
   create(
+    @Query('tenant_id', ParseIntPipe) tenant_id: number,
     @Body('product', ParseJSONPipe) createProductDto: CreateProductDto,
     @UploadedFiles()
     files: {
@@ -120,7 +121,11 @@ export class ProductsController {
     },
   ) {
     try {
-      return this.productsService.create(createProductDto, files);
+      return this.productsService.create(
+        createProductDto,
+        tenant_id,
+        files,
+      );
     } catch (error: any) {
       return error.message;
     }
@@ -221,7 +226,7 @@ export class ProductsController {
     description: 'Actualiza un producto perteneciente a la empresa indicada.',
   })
   @ApiQuery({
-    name: 'companyId',
+    name: 'tenant_id',
     type: Number,
     required: true,
     description: 'ID de la empresa propietaria del producto.',
@@ -267,6 +272,7 @@ export class ProductsController {
   )
   update(
     @Param('id', ParseIntPipe) id: number,
+    @Query('tenant_id', ParseIntPipe) tenant_id: number,
     @Body('product', ParseJSONPipe) updateproductDto: UpdateProductDto,
     @UploadedFiles()
     files: {
@@ -275,7 +281,12 @@ export class ProductsController {
     },
   ) {
     try {
-      return this.productsService.update(id, updateproductDto, files);
+      return this.productsService.update(
+        id,
+        updateproductDto,
+        tenant_id,
+        files,
+      );
     } catch (error: any) {
       return error.message;
     }
@@ -288,7 +299,7 @@ export class ProductsController {
     description: 'Elimina productos pertenecientes a la empresa indicada.',
   })
   @ApiQuery({
-    name: 'companyId',
+    name: 'tenant_id',
     type: Number,
     required: true,
     description: 'ID de la empresa propietaria de los productos.',
@@ -299,10 +310,10 @@ export class ProductsController {
   })
   remove(
     @Param('id') id: string,
-    @Query('companyId', ParseIntPipe) companyId: number,
+    @Query('tenant_id', ParseIntPipe) tenant_id: number,
   ) {
     try {
-      return this.productsService.remove(id, companyId);
+      return this.productsService.remove(id, tenant_id);
     } catch (error: any) {
       return error.message;
     }

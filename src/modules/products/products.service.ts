@@ -21,12 +21,13 @@ export class ProductsService {
 
   async create(
     createProductDto: CreateProductDto,
+    tenant_id: number,
     files: {
       image?: Express.Multer.File[];
       gallery?: Express.Multer.File[] | undefined;
     } = {},
   ) {
-    const company = await this.companiesService.findOneByAdmin(createProductDto.tenant_id);
+    const company = await this.companiesService.findOneByAdmin(tenant_id);
     const newProduct = this.productsRepo.create({
       ...createProductDto,
       company: { id: company.id },
@@ -86,8 +87,8 @@ export class ProductsService {
     if (query.tenant_id !== undefined) {
       queryBuilder
         .innerJoin('product.company', 'company')
-        .andWhere('company.id = :companyId', {
-          companyId: query.tenant_id,
+        .andWhere('company.id = :tenant_id', {
+          tenant_id: query.tenant_id,
         });
     }
 
@@ -148,9 +149,9 @@ export class ProductsService {
   }
 
   // Este es un método "privado" encargado de buscar productos por su ID.
-  async findOne(id: number, companyId: number) {
+  async findOne(id: number, tenant_id: number) {
     const product = await this.productsRepo.findOne({
-      where: { id, company: { id: companyId } },
+      where: { id, company: { id: tenant_id } },
     });
     if (!product)
       throw new HttpException(
@@ -411,14 +412,15 @@ export class ProductsService {
   async update(
     id: number,
     data: UpdateProductDto,
+    tenant_id: number,
     files: {
       image?: Express.Multer.File[];
       gallery?: Express.Multer.File[];
     } = {},
   ) {
-    const company = await this.companiesService.findOneByAdmin(data.tenant_id);
+    const company = await this.companiesService.findOneByAdmin(tenant_id);
     const productFound = await this.productsRepo.findOne({
-      where: { id, company: { id: data.tenant_id } },
+      where: { id, company: { id: tenant_id } },
     });
     if (!productFound) {
       throw new HttpException(
@@ -620,12 +622,12 @@ export class ProductsService {
     );
   }
 
-  async remove(idsParam: string, companyId: number) {
-    await this.companiesService.findOneByAdmin(companyId);
+  async remove(idsParam: string, tenant_id: number) {
+    await this.companiesService.findOneByAdmin(tenant_id);
     const ids = this.parseStringToArray(idsParam);
 
     const products = await this.productsRepo.find({
-      where: { id: In(ids), company: { id: companyId } },
+      where: { id: In(ids), company: { id: tenant_id } },
     });
 
     if (products.length !== ids.length) {
@@ -639,7 +641,7 @@ export class ProductsService {
 
     await this.productsRepo.delete({
       id: In(ids),
-      company: { id: companyId },
+      company: { id: tenant_id },
     });
 
     await Promise.all(

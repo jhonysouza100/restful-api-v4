@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
@@ -12,6 +12,15 @@ import {
 import { OrderStatusEnum } from '../enum/order-status.enum';
 
 export class FindOrdersQueryDto {
+  @ApiProperty({
+    description: 'ID de la empresa propietaria de las órdenes',
+    example: 1,
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @IsPositive()
+  tenant_id!: number;
+
   @ApiPropertyOptional({
     description: 'Identificador de la orden',
     example: 25,
