@@ -1,4 +1,4 @@
-export enum OrderStatusEnum {
+export enum PaymentStatusEnum {
   APROVED = 'APROBADO',
   PENDING = 'PENDIENTE',
   ACCREDITED = 'ACREDITADO',

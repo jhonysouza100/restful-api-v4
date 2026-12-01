@@ -9,7 +9,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { OrderStatusEnum } from '../enum/order-status.enum';
+import { PaymentStatusEnum } from '../../payments/enum/payment-status.enum';
 
 export class FindOrdersQueryDto {
   @ApiProperty({
@@ -92,10 +92,10 @@ export class FindOrdersQueryDto {
   to?: string;
 
   @ApiPropertyOptional({
-    description: 'Estado de la orden',
-    enum: OrderStatusEnum,
+    description: 'Estado de la orden asociado al pago',
+    enum: PaymentStatusEnum,
   })
   @IsOptional()
-  @IsEnum(OrderStatusEnum)
-  status?: OrderStatusEnum;
+  @IsEnum(PaymentStatusEnum)
+  status?: PaymentStatusEnum;
 }

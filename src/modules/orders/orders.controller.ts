@@ -26,7 +26,6 @@ import { FindOrdersQueryDto } from './dto/find-orders-query.dto';
 import {
   UpdateOrderPaymentDto,
   UpdateOrderShipmentDto,
-  UpdateOrderStatusDto,
 } from './dto/update-order.dto';
 import { OrdersService } from './orders.service';
 
@@ -55,17 +54,6 @@ export class OrdersController {
   })
   findOrders(@Query() query: FindOrdersQueryDto) {
     return this.ordersService.findOrders(query);
-  }
-
-  @Patch(':id/status')
-  @UseRoleAuthToken(Role.ADMIN)
-  @ApiParam({ name: 'id', description: 'Identificador de la orden', type: Number })
-  @ApiOperation({ summary: 'Actualizar el estado de una orden' })
-  updateOrderStatus(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() data: UpdateOrderStatusDto,
-  ) {
-    return this.ordersService.updateOrderStatus(id, data);
   }
 
   @Patch(':id/shipment')

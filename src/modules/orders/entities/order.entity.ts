@@ -1,11 +1,11 @@
 import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  PrimaryGeneratedColumn,
-  UpdateDateColumn,
+    Column,
+    CreateDateColumn,
+    Entity,
+    PrimaryGeneratedColumn,
+    UpdateDateColumn,
 } from 'typeorm';
-import { OrderStatusEnum } from '../enum/order-status.enum';
+import { PaymentStatusEnum } from '../../payments/enum/payment-status.enum';
 import { OrderItemInterface } from '../interfaces/order-item.interface';
 import { OrderPaymentInterface } from '../interfaces/order-payment.interface';
 import { OrderShipmentInterface } from '../interfaces/order-shipment.interface';
@@ -26,13 +26,6 @@ export class Order {
 
   @Column('json', { nullable: true })
   shipment?: OrderShipmentInterface;
-
-  @Column({
-    type: 'enum',
-    enum: OrderStatusEnum,
-    default: OrderStatusEnum.PENDING,
-  })
-  status: OrderStatusEnum;
 
   @Column('decimal', { precision: 10, scale: 2 })
   subtotal: number;
@@ -70,16 +63,16 @@ export class Order {
 
   // Método helper para verificar si la orden está pagada
   isPaid(): boolean {
-    return this.status === OrderStatusEnum.COMPLETED;
+    return this.payment?.order_status === PaymentStatusEnum.COMPLETED;
   }
 
   // Método helper para verificar si la orden está cancelada
   isCancelled(): boolean {
-    return this.status === OrderStatusEnum.CANCELLED;
+    return this.payment?.order_status === PaymentStatusEnum.CANCELLED;
   }
 
   // Método helper para verificar si la orden está pendiente
   isPending(): boolean {
-    return this.status === OrderStatusEnum.PENDING;
+    return this.payment?.order_status === PaymentStatusEnum.PENDING;
   }
 }

@@ -1,7 +1,6 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { MercadopagoPreferenceCreatedPayload } from 'src/modules/payments/interfaces/mercadopago-preference-created.interface';
-import { Between, FindOptionsWhere, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
+import { Between, FindOptionsWhere, LessThanOrEqual, MoreThanOrEqual, Raw, Repository } from 'typeorm';
 import { env } from '../../common/config/env.config';
 import { CompaniesService } from '../../core/company/companies.service';
 import { TenantContext } from '../../core/tenant/tenant.context';
@@ -12,7 +11,9 @@ import { Order } from '../orders/entities/order.entity';
 import { OrderItemInterface } from '../orders/interfaces/order-item.interface';
 import { CreateMercadopagoPreferenceDto } from '../payments/dto/create-mercadopago-preference.dto';
 import { MercadopagoWebhookAction } from '../payments/enum/mercadopago-webhook-action.enum';
+import { PaymentStatusEnum } from '../payments/enum/payment-status.enum';
 import { MercadoPagoPaymentStatusDetailEnum } from '../payments/interfaces/mercadopago-payment.interface';
+import { MercadopagoPreferenceCreatedPayload } from '../payments/interfaces/mercadopago-preference-created.interface';
 import { MercadopagoWebhookPayload } from '../payments/interfaces/mercadopago-webhook.interface';
 import { PaymentsService } from '../payments/payments.service';
 import { ProductCategoryEnum } from '../products/enums/products.enum';
@@ -26,7 +27,6 @@ import {
   UpdateOrderPaymentDto,
   UpdateOrderShipmentDto,
 } from './dto/update-order.dto';
-import { OrderStatusEnum } from './enum/order-status.enum';
 import { OrderTopicEnum } from './enum/order-topic.enum';
 import { OrderInterface } from './interfaces/order.interface';
 
@@ -55,7 +55,12 @@ export class OrdersService {
     where.tenant_id = query.tenant_id;
 
     if (query.order_id !== undefined) where.id = query.order_id;
-    if (query.status !== undefined) where.status = query.status;
+    if (query.status !== undefined) {
+      where.payment = Raw(
+        (column) => `JSON_UNQUOTE(JSON_EXTRACT(${column}, '$.order_status')) = :paymentStatus`,
+        { paymentStatus: query.status },
+      );
+    }
 
     if (
       query.min_price !== undefined &&
@@ -112,16 +117,16 @@ export class OrdersService {
   }
 
   async updateOrderShipment(id: number, data: UpdateOrderShipmentDto) {
-    return this.updateOrderInTransaction(id, 'shipment', data, (order) => {
+    return this.updateOrderInTransaction(id, data, (order) => {
       order.shipment = {
         ...order.shipment,
         ...data,
       } as Order['shipment'];
-    }, false);
+    }, true);
   }
 
   async updateOrderPayment(id: number, data: UpdateOrderPaymentDto) {
-    return this.updateOrderInTransaction(id, 'payment', data, (order) => {
+    return this.updateOrderInTransaction(id, data, (order) => {
       order.payment = {
         ...order.payment,
         ...data,
@@ -185,9 +190,12 @@ export class OrdersService {
           // Se actualiza los datos del pago en la orden.
           orderSearched.payment.status = preferenceSearched.status;
           orderSearched.payment.status_detail = preferenceSearched.status_detail;
-          // Se actualiza el estado de la orden.
-          if (preferenceSearched.status_detail === MercadoPagoPaymentStatusDetailEnum.PENDING) orderSearched.status = OrderStatusEnum.PENDING;
-          if (preferenceSearched.status_detail === MercadoPagoPaymentStatusDetailEnum.CANCELLED) orderSearched.status = OrderStatusEnum.CANCELLED;
+          if (preferenceSearched.status_detail === MercadoPagoPaymentStatusDetailEnum.PENDING) {
+            orderSearched.payment.order_status = PaymentStatusEnum.PENDING;
+          }
+          if (preferenceSearched.status_detail === MercadoPagoPaymentStatusDetailEnum.CANCELLED) {
+            orderSearched.payment.order_status = PaymentStatusEnum.CANCELLED;
+          }
           // Se guarda la orden actualizada.
           await this.ordersRepo.update({ id: orderSearched.id }, orderSearched);
           // Se restaura el inventario por cadaa item.
@@ -207,11 +215,12 @@ export class OrdersService {
       if (payload.action === MercadopagoWebhookAction.PAYMENT_CREATED) {
         if (orderSearched && orderSearched.payment?.status_detail !== MercadoPagoPaymentStatusDetailEnum.ACCREDITED) {
           // Se actúaliza los datos del pago en la orden.
-          if (orderSearched.payment) {
-            orderSearched.payment.payment_id = String(payload.data.id);
-            orderSearched.payment.status = preferenceSearched.status;
-            orderSearched.payment.status_detail = preferenceSearched.status_detail;
-          }
+          orderSearched.payment = {
+            ...orderSearched.payment,
+            payment_id: String(payload.data.id),
+            status: preferenceSearched.status,
+            status_detail: preferenceSearched.status_detail,
+          };
 
           // Se crea el payload para el envío.
           if (orderSearched.shipment) {
@@ -248,8 +257,7 @@ export class OrdersService {
               customer_id: companySearched?.private_keys.correo_argentino?.customer_id
             });
           }
-          // Se actualiza el estado de la orden.
-          orderSearched.status = OrderStatusEnum.ACCREDITED;
+          orderSearched.payment.order_status = PaymentStatusEnum.ACCREDITED;
           // Se guarda la orden actualizada.
           await this.ordersRepo.update({ id: orderSearched.id }, orderSearched);
           // Se descuenta el inventario y se registran unidades vendidas por cada item.
@@ -333,6 +341,7 @@ export class OrdersService {
     const newOrderPayload: OrderInterface = {
       // coupon: { code: couponFound?.code || null, discount: couponFound?.discount || null },
       items: [...itemsSearchedList],
+      payment: { order_status: PaymentStatusEnum.PENDING },
       tenant_id: data.tenant_id || this.tenantContext.getCompanyId(),
       customer_id: data?.customer_id || 0,
       subtotal: subtotal,
@@ -360,11 +369,10 @@ export class OrdersService {
         ...(calculateShipping
           ? { dimensions: dimensions, shipment_cost: rate }
           : { shipment_cost: 0 }),
-        deliveryStatus: ShipmentStatusEnum.PENDING,
-        status: {
+        deliveryStatus: [{
           date: new Date().toISOString(),
-          value: ShipmentStatusEnum.PENDING
-        }
+          status: ShipmentStatusEnum.PENDING
+        }]
       }
       : undefined;
 
@@ -384,7 +392,8 @@ export class OrdersService {
       paymentData = {
         preference_id: createdPreference.id,
         method: data.payment?.method,
-        payment_url: createdPreference.init_point
+        payment_url: createdPreference.init_point,
+        order_status: PaymentStatusEnum.PENDING,
       };
     }
 
@@ -402,10 +411,9 @@ export class OrdersService {
 
   private async updateOrderInTransaction<T>(
     id: number,
-    action: string,
     value: T | undefined,
     apply: (order: Order) => void,
-    notifyStatus: boolean,
+    notifyCustomer: boolean,
   ) {
     if (value === undefined) {
       throw new HttpException('No hay datos para actualizar', HttpStatus.BAD_REQUEST);
@@ -413,8 +421,6 @@ export class OrdersService {
 
     const tenant_id = this.tenantContext.getCompanyId();
     let updatedOrder: Order;
-    let previousStatus: OrderStatusEnum = OrderStatusEnum.PENDING;
-
     updatedOrder = await this.ordersRepo.manager.transaction(async (manager) => {
       const orderRepository = manager.getRepository(Order);
       const order = await orderRepository.findOne({ where: { id, tenant_id: tenant_id } });
@@ -423,39 +429,28 @@ export class OrdersService {
         throw new HttpException('Orden no encontrada', HttpStatus.NOT_FOUND);
       }
 
-      previousStatus = order.status;
       apply(order);
       return orderRepository.save(order);
     });
 
-    if (notifyStatus || action === 'shipment') {
-      await this.notifyOrderCustomer(updatedOrder, action, previousStatus);
+    if (notifyCustomer) {
+      await this.notifyOrderCustomer(updatedOrder);
     }
 
     return updatedOrder;
   }
 
-  private async notifyOrderCustomer(
-    order: Order,
-    action: string,
-    previousStatus: OrderStatusEnum,
-  ) {
+  private async notifyOrderCustomer(order: Order) {
     const email = order.shipment?.email;
     if (!email) return;
 
     const company = await this.companyService.findOneById(order.tenant_id);
-    const subject = action === 'status'
-      ? `Actualización del estado de tu compra #${order.id}`
-      : `Actualización de envío de tu compra #${order.id}`;
-    const statusText = action === 'status'
-      ? `<p>Estado anterior: <strong>${previousStatus}</strong></p><p>Nuevo estado: <strong>${order.status}</strong></p>`
-      : `<p>La información de envío de tu orden fue actualizada.</p>`;
 
     await this.emailsService.sendMail({
       from: company.name,
       to: [email],
-      subject,
-      htmlContent: `<p>Hola ${order.shipment?.fullName || ''},</p>${statusText}<p>Compra #${order.id}</p>`,
+      subject: `Actualización de envío de tu compra #${order.id}`,
+      htmlContent: `<p>Hola ${order.shipment?.fullName || ''},</p><p>La información de envío de tu orden fue actualizada.</p><p>Compra #${order.id}</p>`,
     }, [], {
       user: company.email,
       pass: company.private_keys?.smtp || '',
@@ -640,7 +635,7 @@ export class OrdersService {
             <p style="margin: 0 0 16px;">Se registró una nueva venta con los siguientes datos:</p>
 
             <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 16px;">
-              <p style="margin: 4px 0;"><strong>Estado:</strong> ${data.order?.status || 'Pendiente'}</p>
+              <p style="margin: 4px 0;"><strong>Estado de pago:</strong> ${data.order?.payment?.order_status || 'Pendiente'}</p>
               <p style="margin: 4px 0;"><strong>Subtotal:</strong> $${Number(data.order?.subtotal ?? 0).toFixed(2)}</p>
               <p style="margin: 4px 0;"><strong>Total:</strong> $${Number(data.order?.total ?? 0).toFixed(2)}</p>
             </div>
