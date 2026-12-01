@@ -1,12 +1,13 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { MercadopagoPreferenceCreatedPayload } from 'src/modules/payments/interfaces/mercadopago-preference-created.interface';
 import { Between, FindOptionsWhere, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
 import { env } from '../../common/config/env.config';
 import { CompaniesService } from '../../core/company/companies.service';
 import { TenantContext } from '../../core/tenant/tenant.context';
 import { SendEmailDto } from '../emails/dtos/send-mail.dto';
 import { EmailsService } from '../emails/emails.service';
-import { CreateOrderDto, CreateOrderShipmentDto, CretateOrderItemsDto } from '../orders/dto/create-order.dto';
+import { CreateOrderDto, CreateOrderShipmentDto } from '../orders/dto/create-order.dto';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItemInterface } from '../orders/interfaces/order-item.interface';
 import { CreateMercadopagoPreferenceDto } from '../payments/dto/create-mercadopago-preference.dto';
@@ -24,7 +25,6 @@ import { FindOrdersQueryDto } from './dto/find-orders-query.dto';
 import {
   UpdateOrderPaymentDto,
   UpdateOrderShipmentDto,
-  UpdateOrderStatusDto,
 } from './dto/update-order.dto';
 import { OrderStatusEnum } from './enum/order-status.enum';
 import { OrderTopicEnum } from './enum/order-topic.enum';
@@ -111,12 +111,6 @@ export class OrdersService {
     };
   }
 
-  async updateOrderStatus(id: number, data: UpdateOrderStatusDto) {
-    return this.updateOrderInTransaction(id, 'status', data.status, (order) => {
-      order.status = data.status;
-    }, true);
-  }
-
   async updateOrderShipment(id: number, data: UpdateOrderShipmentDto) {
     return this.updateOrderInTransaction(id, 'shipment', data, (order) => {
       order.shipment = {
@@ -135,217 +129,12 @@ export class OrdersService {
     }, false);
   }
 
-  private async updateOrderInTransaction<T>(
-    id: number,
-    action: string,
-    value: T | undefined,
-    apply: (order: Order) => void,
-    notifyStatus: boolean,
-  ) {
-    if (value === undefined) {
-      throw new HttpException('No hay datos para actualizar', HttpStatus.BAD_REQUEST);
-    }
-
-    const tenant_id = this.tenantContext.getCompanyId();
-    let updatedOrder: Order;
-    let previousStatus: OrderStatusEnum = OrderStatusEnum.PENDING;
-
-    updatedOrder = await this.ordersRepo.manager.transaction(async (manager) => {
-      const orderRepository = manager.getRepository(Order);
-      const order = await orderRepository.findOne({ where: { id, tenant_id: tenant_id } });
-
-      if (!order) {
-        throw new HttpException('Orden no encontrada', HttpStatus.NOT_FOUND);
-      }
-
-      previousStatus = order.status;
-      apply(order);
-      return orderRepository.save(order);
-    });
-
-    if (notifyStatus || action === 'shipment') {
-      await this.notifyOrderCustomer(updatedOrder, action, previousStatus);
-    }
-
-    return updatedOrder;
-  }
-
-  private async notifyOrderCustomer(
-    order: Order,
-    action: string,
-    previousStatus: OrderStatusEnum,
-  ) {
-    const email = order.shipment?.email;
-    if (!email) return;
-
-    const company = await this.companyService.findOneById(order.tenant_id);
-    const subject = action === 'status'
-      ? `Actualización del estado de tu compra #${order.id}`
-      : `Actualización de envío de tu compra #${order.id}`;
-    const statusText = action === 'status'
-      ? `<p>Estado anterior: <strong>${previousStatus}</strong></p><p>Nuevo estado: <strong>${order.status}</strong></p>`
-      : `<p>La información de envío de tu orden fue actualizada.</p>`;
-
-    await this.emailsService.sendMail({
-      from: company.name,
-      to: [email],
-      subject,
-      htmlContent: `<p>Hola ${order.shipment?.fullName || ''},</p>${statusText}<p>Compra #${order.id}</p>`,
-    }, [], {
-      user: company.email,
-      pass: company.private_keys?.smtp || '',
-    });
-  }
-
   async createOrder(data: CreateOrderDto) {
     return this.createOrderInternal(data, true);
   }
 
   async createFreeShippingOrder(data: CreateOrderDto) {
     return this.createOrderInternal(data, false);
-  }
-
-  private async createOrderInternal(data: CreateOrderDto, calculateShipping: boolean) {
-    // Validar que data existe y tiene la estructura correcta
-    if (!data) {
-      throw new HttpException("Los datos de la orden son requeridos", HttpStatus.BAD_REQUEST)
-    }
-
-    if (!data.items || !Array.isArray(data.items) || data.items.length === 0) {
-      throw new HttpException("La orden debe contener al menos un item", HttpStatus.BAD_REQUEST)
-    }
-
-    let couponFound: { code: string; discount: number } | null = { code: "code", discount: 0 }; // Type Coupon
-
-    /**
-     *  let couponFound: Coupon | null;
-        // Buscar el descuento de un cupon por su code: "code", si se proporciona desde el cliente
-        if (data.coupon && typeof data.coupon === "string" && data.coupon.trim() !== "") {
-          try {
-            couponFound = await this.couponsService.findAndAppliDiscountCoupon(data.coupon.trim())
-          } catch (error) {
-            // Si el cupón no es válido, continuar sin cupón
-            couponFound = null
-          }
-        }
-     */
-
-    // Espera a que todas las promesas se resuelvan
-    const productsList: OrderItemInterface[] = await Promise.all(
-      data.items.map(async (el) => {
-        try {
-          // Busca y valida si un producto esta activo y/o posee stock y verifica la tenencia
-          const tenant_id = this.tenantContext.getCompanyId();
-          const productFound = await this.productsService.validateProductForSale(el.item_id, el.quantity, tenant_id);
-
-          // Devuelve un "item" (para crear una nueva "order") con los datos de un producto buscado en la database
-          return {
-            item_id: productFound.id,
-            name: productFound.name,
-            quantity: el.quantity,
-            price: productFound.price,
-            discount: productFound.discount || 0,
-            subtotal: (Number(productFound.price) * (1 - Number(productFound.discount) / 100)),
-            image_url: productFound?.image?.secure_url
-          }
-
-        } catch (error: any) {
-          throw new HttpException(error.message, HttpStatus.CONFLICT);
-        }
-      })
-    )
-
-    const subtotal = this.calculateItemsTotal(productsList);
-
-    const newOrderPayload: OrderInterface = {
-      // coupon: { code: couponFound?.code || null, discount: couponFound?.discount || null },
-      items: [...productsList],
-      tenant_id: this.tenantContext.getCompanyId(),
-      user_id: data?.user_id || 0,
-      subtotal: subtotal,
-      total: Number(subtotal) - (Number(subtotal) * Number(couponFound?.discount || 0) / 100)
-    }
-
-    const createdOrder = this.ordersRepo.create(newOrderPayload);
-    const savedOrder = await this.ordersRepo.save(createdOrder);
-
-    if (!savedOrder) {
-      throw new HttpException('No se pudo crear la orden', HttpStatus.INTERNAL_SERVER_ERROR)
-    }
-
-    // Se monta el cuerpo de la preferencia a enviar a la API de Mercado Pago
-    const newPreferencePayload: CreateMercadopagoPreferenceDto = {
-      items: savedOrder?.items?.map((el) => ({
-        id: el.item_id,
-        title: el.name,
-        quantity: Number(el.quantity),
-        price_with_discounts: el.subtotal,
-        picture_url: el?.image_url,
-      })),
-      order_id: savedOrder.id,
-      company: {
-        company: this.tenantContext.getCompanyName(),
-        private_key: this.tenantContext.getTanantMercadopago(),
-        domain: this.tenantContext.getCompanyDomain()
-      }
-    }
-
-    // Si hay datos de envio. Hay veces que se crea una orden donde no se incluyen los datos de envio.
-    let dimensionsData;
-    let shipmentCost;
-    if (data.shipment && calculateShipping) {
-      // Se calcula el envío y las dimensiones del paquete.
-      const { dimensions, rate } = await this.getTotalShipmentCost(
-        data.items,
-        data.shipment,
-        savedOrder.tenant_id,
-      );
-
-      dimensionsData = dimensions;
-      shipmentCost = rate;
-
-      // Se agrega el costo de envío, como item a la preferencia MercadoPago.
-      newPreferencePayload.items?.push({
-        title: "Costo de Envío",
-        id: 0,
-        price_with_discounts: rate,
-        quantity: 1,
-        category: ProductCategoryEnum.OTHER,
-        picture_url: AgencyIconEnum.CORREOARGENTINO,
-        description: "Costo de envío por Correo Argentino"
-      });
-    }
-
-    // se crea la preferencia en MercadoPago
-    const createdPreference = await this.paymentsService.createMercadopagoPreference(newPreferencePayload);
-
-    // Se actualizan los datos de pago en la orden
-    const paymentData = {
-      preference_id: createdPreference.id,
-      method: data.payment?.method,
-      payment_url: createdPreference.init_point
-    };
-
-    const shipmentdata = data.shipment
-      ? {
-        ...data.shipment,
-        ...(calculateShipping
-          ? { dimensions: dimensionsData, shipment_cost: shipmentCost }
-          : { shipment_cost: 0 }),
-        deliveryStatus: ShipmentStatusEnum.PENDING,
-      }
-      : undefined;
-
-    await this.ordersRepo.update(
-      { id: savedOrder.id },
-      {
-        ...savedOrder,
-        payment: paymentData,
-        shipment: shipmentdata
-      }
-    );
-
-    return await this.ordersRepo.findOne({ where: { id: savedOrder.id } });
   }
 
   // Webhooks de confirmacion de pago
@@ -378,7 +167,7 @@ export class OrdersService {
     */
 
     if (payload.data?.id) {
-      const companySearched = await this.companyService.findByMercadopagoUserId(payload?.user_id);
+      const companySearched = await this.companyService.findByMercadopagoUserId(payload?.customer_id);
       const preferenceSearched = await this.paymentsService.getMercadopagoPaymentById({
         id: payload.data.id,
         authorization: companySearched?.private_keys.mercadopago
@@ -406,7 +195,7 @@ export class OrdersService {
             orderSearched.items,
             orderSearched.tenant_id,
           );
-          await this.notifyOrderByEmail({
+          await this.notificationCompanyByEmail({
             from: `${companySearched?.name}`,
             to: companySearched?.email as string,
             topic: `${OrderTopicEnum.PAGO_PENDIENTE}`,
@@ -473,7 +262,7 @@ export class OrdersService {
             orderSearched.tenant_id,
           );
 
-          await this.notifyOrderByEmail({
+          await this.notificationCompanyByEmail({
             from: `${companySearched?.name}`,
             to: companySearched?.email as string,
             topic: `${OrderTopicEnum.NUEVA_VENTA}`,
@@ -495,79 +284,279 @@ export class OrdersService {
     throw new HttpException('Notificación recibida correctamente', HttpStatus.OK);
   }
 
+  private async createOrderInternal(data: CreateOrderDto, calculateShipping: boolean) {
+
+    let couponFound: { code: string; discount: number } | null = { code: "code", discount: 0 }; // Type Coupon
+
+    /**
+     *  let couponFound: Coupon | null;
+        // Buscar el descuento de un cupon por su code: "code", si se proporciona desde el cliente
+        if (data.coupon && typeof data.coupon === "string" && data.coupon.trim() !== "") {
+          try {
+            couponFound = await this.couponsService.findAndAppliDiscountCoupon(data.coupon.trim())
+          } catch (error) {
+            // Si el cupón no es válido, continuar sin cupón
+            couponFound = null
+          }
+        }
+     */
+
+    // Espera a que todas las promesas se resuelvan
+    const itemsSearchedList: OrderItemInterface[] = await Promise.all(
+      data.items.map(async (el) => {
+        try {
+          // Busca y valida si un producto esta activo y/o posee stock y verifica la tenencia
+          const tenant_id = this.tenantContext.getCompanyId();
+          const productFound = await this.productsService.validateProductForSale(el.item_id, el.quantity, tenant_id);
+
+          // Devuelve un "item" (para crear una nueva "order") con los datos de un producto buscado en la database
+          return {
+            item_id: productFound.id,
+            name: productFound.name,
+            quantity: el.quantity,
+            price: productFound.price,
+            discount: productFound.discount || 0,
+            subtotal: (Number(productFound.price) * (1 - Number(productFound.discount) / 100)),
+            image_url: productFound?.image?.secure_url,
+            // se usa unicamente para calcular el volumen
+            dimensions: productFound.dimensions
+          }
+
+        } catch (error: any) {
+          throw new HttpException(error.message, HttpStatus.CONFLICT);
+        }
+      })
+    )
+
+    const subtotal = this.calculateItemsTotal(itemsSearchedList);
+
+    const newOrderPayload: OrderInterface = {
+      // coupon: { code: couponFound?.code || null, discount: couponFound?.discount || null },
+      items: [...itemsSearchedList],
+      tenant_id: data.tenant_id || this.tenantContext.getCompanyId(),
+      customer_id: data?.customer_id || 0,
+      subtotal: subtotal,
+      total: Number(subtotal) - (Number(subtotal) * Number(couponFound?.discount || 0) / 100)
+    }
+
+    const createdOrder = this.ordersRepo.create(newOrderPayload);
+    const savedOrder = await this.ordersRepo.save(createdOrder);
+
+    let shipmentData;
+    let paymentData;
+    let shipmentCostItem;
+    
+    // Si hay datos de envio. Hay veces que se crea una orden donde no se incluyen los datos de envio.
+    if (data.shipment && calculateShipping && data.items) {
+      // Se calcula el costo de envío y las dimensiones del paquete.
+      const { dimensions, rate } = await this.getShipmentCostMiCorreo(
+        itemsSearchedList,
+        data.shipment,
+      );
+
+      shipmentData = data.shipment
+      ? {
+        ...data.shipment,
+        ...(calculateShipping
+          ? { dimensions: dimensions, shipment_cost: rate }
+          : { shipment_cost: 0 }),
+        deliveryStatus: ShipmentStatusEnum.PENDING,
+        status: {
+          date: new Date().toISOString(),
+          value: ShipmentStatusEnum.PENDING
+        }
+      }
+      : undefined;
+
+      shipmentCostItem = {
+        rate: rate,
+        picture: AgencyIconEnum.CORREOARGENTINO,
+        description: "Costo de envío por Correo Argentino"
+      }
+    }
+
+    // Si hay items en la orden, crea una preferencia de pago para la orden.
+    if(data.items) {
+      // se crea la preferencia en MercadoPago
+      const createdPreference = await this.createPaymentMercadopago(savedOrder, shipmentCostItem);
+  
+      // Se actualizan los datos de pago en la orden
+      paymentData = {
+        preference_id: createdPreference.id,
+        method: data.payment?.method,
+        payment_url: createdPreference.init_point
+      };
+    }
+
+    await this.ordersRepo.update(
+      { id: savedOrder.id },
+      {
+        ...savedOrder,
+        payment: paymentData,
+        shipment: shipmentData
+      }
+    );
+
+    return await this.ordersRepo.findOne({ where: { id: savedOrder.id } });
+  }
+
+  private async updateOrderInTransaction<T>(
+    id: number,
+    action: string,
+    value: T | undefined,
+    apply: (order: Order) => void,
+    notifyStatus: boolean,
+  ) {
+    if (value === undefined) {
+      throw new HttpException('No hay datos para actualizar', HttpStatus.BAD_REQUEST);
+    }
+
+    const tenant_id = this.tenantContext.getCompanyId();
+    let updatedOrder: Order;
+    let previousStatus: OrderStatusEnum = OrderStatusEnum.PENDING;
+
+    updatedOrder = await this.ordersRepo.manager.transaction(async (manager) => {
+      const orderRepository = manager.getRepository(Order);
+      const order = await orderRepository.findOne({ where: { id, tenant_id: tenant_id } });
+
+      if (!order) {
+        throw new HttpException('Orden no encontrada', HttpStatus.NOT_FOUND);
+      }
+
+      previousStatus = order.status;
+      apply(order);
+      return orderRepository.save(order);
+    });
+
+    if (notifyStatus || action === 'shipment') {
+      await this.notifyOrderCustomer(updatedOrder, action, previousStatus);
+    }
+
+    return updatedOrder;
+  }
+
+  private async notifyOrderCustomer(
+    order: Order,
+    action: string,
+    previousStatus: OrderStatusEnum,
+  ) {
+    const email = order.shipment?.email;
+    if (!email) return;
+
+    const company = await this.companyService.findOneById(order.tenant_id);
+    const subject = action === 'status'
+      ? `Actualización del estado de tu compra #${order.id}`
+      : `Actualización de envío de tu compra #${order.id}`;
+    const statusText = action === 'status'
+      ? `<p>Estado anterior: <strong>${previousStatus}</strong></p><p>Nuevo estado: <strong>${order.status}</strong></p>`
+      : `<p>La información de envío de tu orden fue actualizada.</p>`;
+
+    await this.emailsService.sendMail({
+      from: company.name,
+      to: [email],
+      subject,
+      htmlContent: `<p>Hola ${order.shipment?.fullName || ''},</p>${statusText}<p>Compra #${order.id}</p>`,
+    }, [], {
+      user: company.email,
+      pass: company.private_keys?.smtp || '',
+    });
+  }
+
   // Funcion auxiliar para calcular el total de un carrito
   private calculateItemsTotal(items: OrderItemInterface[]): number {
     return items.reduce((acc, el) => acc + (el.subtotal * el.quantity), 0);
   }
 
-  // Función auxiliar para calcular las dimenciónes y el total del envio
-  private async getTotalShipmentCost(
-    items: CretateOrderItemsDto[],
-    shipmentData: CreateOrderShipmentDto,
-    companyId: number,
-  ): Promise<{
-    rate: number,
-    dimensions: { height: number, length: number, width: number, weight: number, declaredValue: number }
-  }> {
-    if (!items.length) return { rate: 0, dimensions: { height: 0, length: 0, weight: 0, width: 0, declaredValue: 0 } };
-
-
-    const calculateVolume = async (): Promise<{
+  private calculateItemsVolume = async (items: OrderItemInterface[]): Promise<{
       width: number;
       height: number;
       length: number;
       weight: number;
       declaredValue: number;
-    }> => {
-      const productsWithQty = await Promise.all(
-        items.map(async (item) => {
-          const productFound = await this.productsService.findOne(
-            item.item_id,
-            companyId,
-          );
-          return {
-            productFound,
-            quantity: item.quantity
-          }
-        })
-      )
-      const dimensions = productsWithQty.reduce((acc, el) => {
-        const product = el.productFound;
-        const qty = el.quantity ?? 0;
+  }> => {
+    const dimensions = items.reduce((acc, el) => {
+      const qty = el.quantity ?? 0;
 
-        const width = product?.dimensions?.width ?? 0;
-        const height = product?.dimensions?.height ?? 0;
-        const length = product?.dimensions?.length ?? 0;
-        const weight = product?.dimensions?.weight ?? 0;
-        const price = Number(product?.price ?? 0);
+      const width = el?.dimensions?.width ?? 0;
+      const height = el?.dimensions?.height ?? 0;
+      const length = el?.dimensions?.length ?? 0;
+      const weight = el?.dimensions?.weight ?? 0;
+      const price = Number(el?.price ?? 0);
 
-        // Volumen de una unidad
-        const volume = width * height * length;
-
-        return {
-          totalVolume: acc.totalVolume + (volume * qty),
-          weight: acc.weight + (weight * qty),
-          declaredValue: acc.declaredValue + (price * qty),
-        };
-      }, {
-        totalVolume: 0,
-        weight: 0,
-        declaredValue: 0,
-      });
-
-      // Lado del cubo equivalente
-      const cubeSide = Math.ceil(Math.cbrt(dimensions.totalVolume));
+      // Volumen de una unidad
+      const volume = width * height * length;
 
       return {
-        width: cubeSide,
-        height: cubeSide,
-        length: cubeSide,
-        weight: dimensions.weight,
-        declaredValue: dimensions.declaredValue,
+        totalVolume: acc.totalVolume + (volume * qty),
+        weight: acc.weight + (weight * qty),
+        declaredValue: acc.declaredValue + (price * qty),
       };
-    };
+    }, {
+      totalVolume: 0,
+      weight: 0,
+      declaredValue: 0,
+    });
 
-    const shipmentDimensions = await calculateVolume();
+    // Lado del cubo equivalente
+    const cubeSide = Math.ceil(Math.cbrt(dimensions.totalVolume));
+
+    return {
+      width: cubeSide,
+      height: cubeSide,
+      length: cubeSide,
+      weight: dimensions.weight,
+      declaredValue: dimensions.declaredValue,
+    };
+  };
+
+  // SERVICIOS DE PLATAFORMAS DE PAGO, LOGISTICA Y MENSAJERIA
+  private async createPaymentMercadopago(data: Order,
+    shipment?: { rate: number, picture: AgencyIconEnum, description: string }
+  ): Promise<MercadopagoPreferenceCreatedPayload> {
+    const newPreferencePayload: CreateMercadopagoPreferenceDto = {
+      items: data?.items?.map((el) => ({
+        id: el.item_id,
+        title: el.name,
+        quantity: Number(el.quantity),
+        price_with_discounts: el.subtotal,
+        picture_url: el?.image_url,
+      })),
+      order_id: data.id,
+      company: {
+        company: this.tenantContext.getCompanyName(),
+        private_key: this.tenantContext.getTanantMercadopago(),
+        domain: this.tenantContext.getCompanyDomain()
+      }
+    }
+
+    if(shipment) {
+      // Se agrega el costo de envío, como item a la preferencia MercadoPago.
+      newPreferencePayload.items?.push({
+        title: "Costo de Envío",
+        id: 0,
+        price_with_discounts: shipment.rate,
+        quantity: 1,
+        category: ProductCategoryEnum.OTHER,
+        picture_url: shipment.picture,
+        description: shipment.description
+      });
+    }
+
+    return await this.paymentsService.createMercadopagoPreference(newPreferencePayload);
+  }
+
+  // Función auxiliar para calcular las dimenciónes y el total del envio
+  private async getShipmentCostMiCorreo(
+    orderItems: OrderItemInterface[],
+    shipmentData: CreateOrderShipmentDto,
+  ): Promise<{
+    rate: number,
+    dimensions: { height: number, length: number, width: number, weight: number, declaredValue: number }
+  }> {
+    if (!orderItems.length) return { rate: 0, dimensions: { height: 0, length: 0, weight: 0, width: 0, declaredValue: 0 } };
+
+
+    const shipmentDimensions = await this.calculateItemsVolume(orderItems);
 
     const shipmentCost = await this.shipmentService.getMiCorreoRates({
       dimensions: {
@@ -589,7 +578,7 @@ export class OrdersService {
   }
 
   // Función auxiliar para notificar (Vendedor) por email cuando se concreta una orden
-  private async notifyOrderByEmail(data: {
+  private async notificationCompanyByEmail(data: {
     from: string,
     to: string,
     topic: string,

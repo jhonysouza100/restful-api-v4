@@ -15,14 +15,14 @@ export class Order {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ name: 'user_id', nullable: true })
-  user_id?: number;
+  @Column({ name: 'customer_id', nullable: true })
+  customer_id?: number;
 
   @Column({ name: 'tenant_id' })
   tenant_id: number;
 
-  @Column('json', { nullable: true })
-  items?: OrderItemInterface[];
+  @Column('json')
+  items: OrderItemInterface[];
 
   @Column('json', { nullable: true })
   shipment?: OrderShipmentInterface;

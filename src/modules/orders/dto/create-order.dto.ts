@@ -157,24 +157,33 @@ export class CreateOrderShipmentDto {
 export class CreateOrderDto {
   @ApiProperty({
     description:
-      'Identificador único del usuario que realiza la orden de compra',
+      'Identificador único del cliente que realiza la orden de compra',
     example: 1,
   })
   @IsOptional()
   @IsNumber()
   @IsPositive()
-  user_id?: number;
+  customer_id?: number;
+
+  @ApiProperty({
+    description:
+      'Identificador único de la empresa que realiza la orden de compra',
+    example: 1,
+  })
+  @IsOptional()
+  @IsNumber()
+  @IsPositive()
+  tenant_id?: number;
 
   @ApiProperty({
     description: 'Lista de items que se desean comprar en la orden de compra',
     example: [CretateOrderItemsDto],
   })
-  @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => CretateOrderItemsDto)
-  items?: CretateOrderItemsDto[];
+  items: CretateOrderItemsDto[];
 
   @ApiProperty({
     description: 'Datos de envío de la orden de compra',

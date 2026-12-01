@@ -1,9 +1,15 @@
 import { ShipmentStatusEnum } from '../../shipments/enum/delivery-status.enum';
 import { DeliveryTypeEnum } from '../../shipments/enum/delivery-type.enum';
 
+export class OrderShipmentStatusInterface {
+  date: string;
+  value: ShipmentStatusEnum;
+}
+
 export class OrderShipmentInterface {
   deliveredType: DeliveryTypeEnum;
   deliveryStatus?: ShipmentStatusEnum;
+  status?: OrderShipmentStatusInterface[]; 
   pickupLocation?: string;
   fullName: string;
   dni: string;
