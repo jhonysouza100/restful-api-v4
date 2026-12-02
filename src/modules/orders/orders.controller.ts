@@ -21,7 +21,7 @@ import { Role } from '../../common/enums/roles.enum';
 import { UseRoleAuthToken } from '../../core/auth/decorators/auth.decorator';
 import { UseTenantGuard } from '../../core/tenant/decorators/tenant.decorator';
 import { MercadopagoWebhookPayload } from '../payments/interfaces/mercadopago-webhook.interface';
-import { CreateOrderDto } from './dto/create-order.dto';
+import { CreateOrderAdminDto, CreateOrderDto } from './dto/create-order.dto';
 import { FindOrdersQueryDto } from './dto/find-orders-query.dto';
 import {
   UpdateOrderPaymentDto,
@@ -101,6 +101,18 @@ export class OrdersController {
     } catch (error: any) {
       throw new HttpException(`${error.message}`, error.status);
     }
+  }
+
+  @Post('admin')
+  @UseRoleAuthToken(Role.ADMIN)
+  @ApiOperation({
+    summary: 'Crear una orden desde el panel de administración',
+    description:
+      'Requiere un administrador autenticado. tenant_id debe identificar una empresa asociada a ese administrador.',
+  })
+  @ApiBody({ type: CreateOrderAdminDto })
+  createOrderForAdmin(@Body() orderData: CreateOrderAdminDto) {
+    return this.ordersService.createOrderForAdmin(orderData);
   }
 
   @Post()

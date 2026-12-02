@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -156,26 +157,6 @@ export class CreateOrderShipmentDto {
 
 export class CreateOrderDto {
   @ApiProperty({
-    description:
-      'Identificador único del cliente que realiza la orden de compra',
-    example: 1,
-  })
-  @IsOptional()
-  @IsNumber()
-  @IsPositive()
-  customer_id?: number;
-
-  @ApiProperty({
-    description:
-      'Identificador único de la empresa que realiza la orden de compra',
-    example: 1,
-  })
-  @IsOptional()
-  @IsNumber()
-  @IsPositive()
-  tenant_id?: number;
-
-  @ApiProperty({
     description: 'Lista de items que se desean comprar en la orden de compra',
     example: [CretateOrderItemsDto],
   })
@@ -209,4 +190,28 @@ export class CreateOrderDto {
   @ValidateNested()
   @Type(() => CreateOrderPaymentDto)
   payment?: CreateOrderPaymentDto;
+  
+  @ApiProperty({
+    description:
+      'Identificador único del cliente que realiza la orden de compra',
+    example: 1,
+  })
+  @IsOptional()
+  @IsNumber()
+  @IsPositive()
+  customer_id?: number;
+}
+
+
+export class CreateOrderAdminDto extends CreateOrderDto {
+  @ApiProperty({
+    description:
+      'ID de la empresa a la que pertenecerá la orden; debe estar asociada al administrador autenticado',
+    example: 1,
+  })
+  @Type(() => Number)
+  @IsInt()
+  @IsNumber()
+  @IsPositive()
+  tenant_id: number;
 }

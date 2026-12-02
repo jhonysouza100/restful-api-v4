@@ -6,7 +6,11 @@ import { CompaniesService } from '../../core/company/companies.service';
 import { TenantContext } from '../../core/tenant/tenant.context';
 import { SendEmailDto } from '../emails/dtos/send-mail.dto';
 import { EmailsService } from '../emails/emails.service';
-import { CreateOrderDto, CreateOrderShipmentDto } from '../orders/dto/create-order.dto';
+import {
+  CreateOrderAdminDto,
+  CreateOrderDto,
+  CreateOrderShipmentDto,
+} from '../orders/dto/create-order.dto';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItemInterface } from '../orders/interfaces/order-item.interface';
 import { CreateMercadopagoPreferenceDto } from '../payments/dto/create-mercadopago-preference.dto';
@@ -136,6 +140,18 @@ export class OrdersService {
 
   async createOrder(data: CreateOrderDto) {
     return this.createOrderInternal(data, true);
+  }
+
+  async createOrderForAdmin(data: CreateOrderAdminDto) {
+    const company = await this.companyService.findOneByAdminWithCredentials(
+      data.tenant_id,
+    );
+    /**
+     * La consulta carga las credenciales privadas solo para este flujo.
+     */
+    this.tenantContext.setCompanyData(company);
+
+    return this.createOrderInternal(data, false);
   }
 
   async createFreeShippingOrder(data: CreateOrderDto) {
@@ -292,6 +308,12 @@ export class OrdersService {
     throw new HttpException('Notificación recibida correctamente', HttpStatus.OK);
   }
 
+  /**
+   * Crea una orden interna.
+   * @param data Datos para crear la orden.
+   * @param calculateShipping Indica si se debe calcular el envío.
+   * @returns La orden creada.
+   */
   private async createOrderInternal(data: CreateOrderDto, calculateShipping: boolean) {
 
     let couponFound: { code: string; discount: number } | null = { code: "code", discount: 0 }; // Type Coupon
@@ -342,7 +364,7 @@ export class OrdersService {
       // coupon: { code: couponFound?.code || null, discount: couponFound?.discount || null },
       items: [...itemsSearchedList],
       payment: { order_status: PaymentStatusEnum.PENDING },
-      tenant_id: data.tenant_id || this.tenantContext.getCompanyId(),
+      tenant_id: this.tenantContext.getCompanyId(),
       customer_id: data?.customer_id || 0,
       subtotal: subtotal,
       total: Number(subtotal) - (Number(subtotal) * Number(couponFound?.discount || 0) / 100)

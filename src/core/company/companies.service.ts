@@ -118,6 +118,30 @@ export class CompaniesService {
 
     return company;
   }
+ 
+  /**
+   * Busca una empresa del administrador autenticado por su identificador y devuelve
+   * @param id Identificador numérico de la empresa.
+   * @returns La entidad completa de la empresa encontrada, incluyendo claves privadas.
+   * @throws NotFoundException si no existe o pertenece a otro administrador.
+   */
+  async findOneByAdminWithCredentials(id: number): Promise<CompanyEntity> {
+    const company = await this.companyRepository
+      .createQueryBuilder('company')
+      .innerJoin('company.admins', 'admin')
+      .where('company.id = :id', { id })
+      .andWhere('admin.id = :adminId', {
+        adminId: this.autenticationContext.getAdminId(),
+      })
+      .addSelect('company.private_keys')
+      .getOne();
+
+    if (!company) {
+      throw new UnauthorizedException(`Company not found for admin`);
+    }
+
+    return company;
+  }
 
   /**
    * Busca una empresa por el identificador de usuario de Mercado Pago.

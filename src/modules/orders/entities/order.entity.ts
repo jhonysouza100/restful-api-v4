@@ -1,9 +1,9 @@
 import {
-    Column,
-    CreateDateColumn,
-    Entity,
-    PrimaryGeneratedColumn,
-    UpdateDateColumn,
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 import { PaymentStatusEnum } from '../../payments/enum/payment-status.enum';
 import { OrderItemInterface } from '../interfaces/order-item.interface';
@@ -63,7 +63,7 @@ export class Order {
 
   // Método helper para verificar si la orden está pagada
   isPaid(): boolean {
-    return this.payment?.order_status === PaymentStatusEnum.COMPLETED;
+    return this.payment?.order_status === PaymentStatusEnum.ACCREDITED;
   }
 
   // Método helper para verificar si la orden está cancelada
