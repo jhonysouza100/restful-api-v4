@@ -7,7 +7,7 @@ export interface OrderInterface {
   items: OrderItemInterface[];
   payment?: OrderPaymentInterface;
   tenant_id: number;
-  customer_id: number;
+  customer_id: number | null;
   subtotal: number;
   total: number;
 }

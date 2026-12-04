@@ -9,6 +9,8 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Product } from '../../../modules/products/entities/product.entity';
+import { Customer } from '../../../modules/customers/entities/customer.entity';
+import { Order } from '../../../modules/orders/entities/order.entity';
 import { AdminEntity } from '../../admins/entities/admin.entity';
 import {
   CreateAccessKeysDto,
@@ -51,6 +53,12 @@ export class CompanyEntity {
 
   @OneToMany(() => Product, (product) => product.company)
   products!: Product[];
+
+  @OneToMany(() => Customer, (customer) => customer.company)
+  customers!: Customer[];
+
+  @OneToMany(() => Order, (order) => order.company)
+  orders!: Order[];
 
   @CreateDateColumn()
   createdAt!: Date;

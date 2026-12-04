@@ -56,6 +56,21 @@ export class OrdersController {
     return this.ordersService.findOrders(query);
   }
 
+  @Get(':id')
+  @UseRoleAuthToken(Role.ADMIN)
+  @ApiParam({ name: 'id', description: 'Identificador de la orden', type: Number })
+  @ApiOperation({
+    summary: 'Consultar una orden por ID',
+    description:
+      'Retorna la orden y los datos del cliente asociado, sin incluir su contraseña. El administrador debe pertenecer a la empresa propietaria.',
+  })
+  @ApiOkResponse({
+    description: 'Orden encontrada, incluyendo sus datos de cliente si tiene uno.',
+  })
+  findOrderById(@Param('id', ParseIntPipe) id: number) {
+    return this.ordersService.findOrderById(id);
+  }
+
   @Patch(':id/shipment')
   @UseRoleAuthToken(Role.ADMIN)
   @ApiParam({ name: 'id', description: 'Identificador de la orden', type: Number })

@@ -158,7 +158,6 @@ export class CreateOrderShipmentDto {
 export class CreateOrderDto {
   @ApiProperty({
     description: 'Lista de items que se desean comprar en la orden de compra',
-    example: [CretateOrderItemsDto],
   })
   @IsArray()
   @ArrayMinSize(1)
@@ -183,8 +182,7 @@ export class CreateOrderDto {
   coupon?: string;
 
   @ApiProperty({
-    description: 'Datos de pago de la orden de compra',
-    example: PaymentMethodsEnum.MERCADOPAGO,
+    description: 'Datos de pago de la orden de compra'
   })
   @IsOptional()
   @ValidateNested()
@@ -197,6 +195,8 @@ export class CreateOrderDto {
     example: 1,
   })
   @IsOptional()
+  @Type(() => Number)
+  @IsInt()
   @IsNumber()
   @IsPositive()
   customer_id?: number;

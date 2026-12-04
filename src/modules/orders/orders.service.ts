@@ -4,6 +4,7 @@ import { Between, FindOptionsWhere, LessThanOrEqual, MoreThanOrEqual, Raw, Repos
 import { env } from '../../common/config/env.config';
 import { CompaniesService } from '../../core/company/companies.service';
 import { TenantContext } from '../../core/tenant/tenant.context';
+import { Customer } from '../customers/entities/customer.entity';
 import { SendEmailDto } from '../emails/dtos/send-mail.dto';
 import { EmailsService } from '../emails/emails.service';
 import {
@@ -38,6 +39,8 @@ import { OrderInterface } from './interfaces/order.interface';
 export class OrdersService {
   constructor(
     @InjectRepository(Order) private readonly ordersRepo: Repository<Order>,
+    @InjectRepository(Customer)
+    private readonly customersRepo: Repository<Customer>,
     private readonly productsService: ProductsService,
     private readonly paymentsService: PaymentsService,
     private readonly tenantContext: TenantContext,
@@ -54,6 +57,8 @@ export class OrdersService {
      * GET /orders?page=1&limit=12&max_price=5000
      * GET /orders?page=1&limit=12&min_price=1000&max_price=5000
      */
+    await this.companyService.findOneByAdmin(query.tenant_id);
+
     const where: FindOptionsWhere<Order> = {};
 
     where.tenant_id = query.tenant_id;
@@ -118,6 +123,20 @@ export class OrdersService {
         hasPreviousPage: query.page > 1,
       },
     };
+  }
+
+  async findOrderById(id: number): Promise<Order> {
+    const order = await this.ordersRepo.findOne({
+      where: { id },
+      relations: { customer: true },
+    });
+
+    if (!order) {
+      throw new HttpException('Orden no encontrada', HttpStatus.NOT_FOUND);
+    }
+
+    await this.companyService.findOneByAdmin(order.tenant_id);
+    return order;
   }
 
   async updateOrderShipment(id: number, data: UpdateOrderShipmentDto) {
@@ -315,6 +334,21 @@ export class OrdersService {
    * @returns La orden creada.
    */
   private async createOrderInternal(data: CreateOrderDto, calculateShipping: boolean) {
+    const tenantId = this.tenantContext.getCompanyId();
+
+    if (data.customer_id !== undefined) {
+      const customer = await this.customersRepo.findOne({
+        where: { id: data.customer_id, company: { id: tenantId } },
+        select: ['id'],
+      });
+
+      if (!customer) {
+        throw new HttpException(
+          `Cliente ${data.customer_id} no pertenece a la empresa`,
+          HttpStatus.NOT_FOUND,
+        );
+      }
+    }
 
     let couponFound: { code: string; discount: number } | null = { code: "code", discount: 0 }; // Type Coupon
 
@@ -336,8 +370,11 @@ export class OrdersService {
       data.items.map(async (el) => {
         try {
           // Busca y valida si un producto esta activo y/o posee stock y verifica la tenencia
-          const tenant_id = this.tenantContext.getCompanyId();
-          const productFound = await this.productsService.validateProductForSale(el.item_id, el.quantity, tenant_id);
+          const productFound = await this.productsService.validateProductForSale(
+            el.item_id,
+            el.quantity,
+            tenantId,
+          );
 
           // Devuelve un "item" (para crear una nueva "order") con los datos de un producto buscado en la database
           return {
@@ -364,8 +401,8 @@ export class OrdersService {
       // coupon: { code: couponFound?.code || null, discount: couponFound?.discount || null },
       items: [...itemsSearchedList],
       payment: { order_status: PaymentStatusEnum.PENDING },
-      tenant_id: this.tenantContext.getCompanyId(),
-      customer_id: data?.customer_id || 0,
+      tenant_id: tenantId,
+      customer_id: data.customer_id ?? null,
       subtotal: subtotal,
       total: Number(subtotal) - (Number(subtotal) * Number(couponFound?.discount || 0) / 100)
     }
@@ -377,7 +414,7 @@ export class OrdersService {
     let paymentData;
     let shipmentCostItem;
     
-    // Si hay datos de envio. Hay veces que se crea una orden donde no se incluyen los datos de envio.
+    // Si hay datos de envio y items, se calcula el costo de envío y las dimensiones del paquete.
     if (data.shipment && calculateShipping && data.items) {
       // Se calcula el costo de envío y las dimensiones del paquete.
       const { dimensions, rate } = await this.getShipmentCostMiCorreo(
@@ -405,8 +442,8 @@ export class OrdersService {
       }
     }
 
-    // Si hay items en la orden, crea una preferencia de pago para la orden.
-    if(data.items) {
+    // Si hay datos de pago y items, se crea la preferencia en MercadoPago y se actualizan los datos de pago en la orden.
+    if(data.payment && data.items) {
       // se crea la preferencia en MercadoPago
       const createdPreference = await this.createPaymentMercadopago(savedOrder, shipmentCostItem);
   
@@ -441,11 +478,22 @@ export class OrdersService {
       throw new HttpException('No hay datos para actualizar', HttpStatus.BAD_REQUEST);
     }
 
-    const tenant_id = this.tenantContext.getCompanyId();
+    const existingOrder = await this.ordersRepo.findOne({
+      where: { id },
+      select: ['id', 'tenant_id'],
+    });
+    if (!existingOrder) {
+      throw new HttpException('Orden no encontrada', HttpStatus.NOT_FOUND);
+    }
+
+    await this.companyService.findOneByAdmin(existingOrder.tenant_id);
+
     let updatedOrder: Order;
     updatedOrder = await this.ordersRepo.manager.transaction(async (manager) => {
       const orderRepository = manager.getRepository(Order);
-      const order = await orderRepository.findOne({ where: { id, tenant_id: tenant_id } });
+      const order = await orderRepository.findOne({
+        where: { id, tenant_id: existingOrder.tenant_id },
+      });
 
       if (!order) {
         throw new HttpException('Orden no encontrada', HttpStatus.NOT_FOUND);

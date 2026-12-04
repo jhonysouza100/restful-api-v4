@@ -60,7 +60,7 @@ Las rutas con `UseTenantGuard` resuelven la empresa usando, en este orden:
 1. `x-api-key`.
 2. El header `Origin`, comparado con el dominio guardado de la empresa.
 
-Las compañías tienen una relación muchos-a-muchos con administradores mediante `admin_companies`. Al crear una empresa se vincula al administrador autenticado y los productos pertenecen a una empresa. En el código actual no hay un módulo/controlador de clientes: las órdenes solo guardan un `customer_id` opcional, sin relación ORM ni validación de pertenencia al tenant en el servicio de órdenes.
+Las compañías tienen una relación muchos-a-muchos con administradores mediante `admin_companies`. Al crear una empresa se vincula al administrador autenticado; productos, clientes y órdenes pertenecen a una empresa. Una empresa puede tener muchas órdenes; la relación usa la columna existente `orders.tenant_id` y restringe eliminar una empresa mientras tenga órdenes. `Customer` incluye documento de identidad, edad, nacionalidad, teléfono y domicilio JSON (`streetNumber` como altura, `streetName`, `neighborhood`, `city`, `province`, `country`). El módulo permite listar clientes paginados, pero todavía no tiene CRUD completo. Una orden puede estar asociada a un cliente y, si se elimina el cliente, la relación se establece en `NULL`; al crearla, el servicio valida que el cliente pertenezca a la misma empresa.
 
 Ejemplo mínimo de creación de orden:
 
@@ -76,7 +76,7 @@ x-api-key: <api-key-de-la-compania>
 }
 ```
 
-`customer_id` se puede omitir. Si se envía, actualmente se persiste sin validar que el cliente pertenezca a la empresa identificada por el tenant.
+`customer_id` se puede omitir. Si se envía, el servicio valida que el cliente pertenezca a la empresa identificada por el tenant.
 
 ## Rutas
 
@@ -103,6 +103,9 @@ Todas las rutas de la tabla están bajo `/api/v1`. La columna de acceso describe
 | `PATCH` | `/products/:id` | Decorador `ADMIN` | Actualiza producto e imágenes mediante `multipart/form-data`. |
 | `DELETE` | `/products/:id?tenant_id=:id` | Decorador `ADMIN` | Elimina producto(s) dentro de la empresa indicada. |
 | `GET` | `/orders?tenant_id=:id` | Decorador `ADMIN` | Lista órdenes con filtros y paginación. |
+| `GET` | `/orders/:id` | Decorador `ADMIN` | Busca una orden por ID e incluye los datos del cliente asociado, excepto su contraseña. |
+| `GET` | `/customers?tenant_id=:id&page=1&limit=12` | Decorador `ADMIN` | Lista clientes paginados de una empresa asociada al administrador; nunca incluye contraseñas. |
+| `POST` | `/customers` | Decorador `ADMIN` | Crea un cliente para la empresa indicada por `tenant_id`; la contraseña se almacena hasheada. |
 | `POST` | `/orders` | Tenant | Crea orden y preferencia de pago; puede incluir `customer_id`. |
 | `POST` | `/orders/admin` | Decorador `ADMIN` | Crea una orden para una empresa indicada por `tenant_id`, previa verificación de pertenencia al administrador autenticado. |
 | `POST` | `/orders/free-shipping` | Tenant | Crea orden sin calcular el costo de envío. |
@@ -119,7 +122,10 @@ Todas las rutas de la tabla están bajo `/api/v1`. La columna de acceso describe
 
 - `GET /products` admite `id`, `q` o `name`, `topic`, `page`, `limit`, `minPrice`, `maxPrice`, `isActive`, `stock` y `tenant_id`.
 - La creación, actualización y eliminación individual de productos reciben `tenant_id` como query parameter; el servicio verifica que la empresa esté asociada al administrador autenticado.
-- `GET /orders` requiere `tenant_id` y admite `order_id`, `page`, `limit`, `min_price`, `max_price`, `from`, `to` y `status`. `status` filtra `payment.order_status` usando valores de `PaymentStatusEnum`: `APROBADO`, `PENDIENTE`, `ACREDITADO`, `COMPLETADO` y `CANCELADO`.
+- `GET /orders` requiere `tenant_id`, verifica que la empresa pertenezca al administrador autenticado y admite `order_id`, `page`, `limit`, `min_price`, `max_price`, `from`, `to` y `status`. `status` filtra `payment.order_status` usando valores de `PaymentStatusEnum`: `APROBADO`, `PENDIENTE`, `ACREDITADO`, `COMPLETADO` y `CANCELADO`.
+- `GET /customers` requiere `tenant_id`, verifica la pertenencia de la empresa al administrador y admite `page`, `limit` (máximo 100), `q`, `name`, `email`, `identity`, `age`, `minAge`, `maxAge`, `nationality`, `phone`, `streetNumber`, `streetName`, `neighborhood`, `city`, `province`, `country` y `postalCode`.
+- `POST /customers` recibe `tenant_id` en el cuerpo y verifica que la empresa pertenezca al administrador autenticado. El correo es único por empresa.
+- `Order.tenant_id` es la columna de unión de la relación `Order.company`; las altas usan el tenant del contexto validado y las actualizaciones por ID comprueban que la empresa propietaria pertenezca al administrador.
 - La orden no tiene una columna de estado general. El estado de negocio asociado al pago se guarda en `payment.order_status`; `payment.status` y `payment.status_detail` conservan los datos reportados por Mercado Pago. El historial de envío se guarda en `shipment.deliveryStatus` como una lista de objetos `{ "date": "...", "status": "..." }`.
 - `shipment.deliveryStatus[].status` usa `ShipmentStatusEnum`: `pending`, `preparing`, `ready_pickup`, `shipped`, `in_transit`, `out_delivery`, `delivered`, `failed_attempt`, `returned` y `cancelled`.
 - En `POST /orders`, el tenant se obtiene mediante `UseTenantGuard`; su DTO no recibe `tenant_id`. En `POST /orders/admin`, `CreateOrderAdminDto.tenant_id` es obligatorio y el servicio verifica que la empresa esté asociada al administrador autenticado antes de establecer el contexto y procesar la orden.
@@ -137,10 +143,14 @@ Todas las rutas de la tabla están bajo `/api/v1`. La columna de acceso describe
 
 La relación de administradores y compañías se implementa con la tabla muchos-a-muchos `admin_companies`. No hay un ejecutor de migraciones configurado y el archivo SQL de migración de compañías mencionado anteriormente no está presente en el árbol actual. El workspace contiene un script local para trasladar el antiguo estado de orden a `payment.order_status`, pero `*.sql` está ignorado por Git; por lo tanto, no está versionado ni garantizado en un despliegue. Cualquier migración de datos debe aplicarse antes de que `synchronize: true` altere el esquema.
 
+## Validación de contexto
+
+Las operaciones web usan el tenant validado por TenantGuard; las administrativas verifican la empresa del administrador antes de establecer el contexto y crear la orden.
+
 ## Limitaciones conocidas
 
 - Los estados de pago y envío están dentro de columnas JSON; los filtros de órdenes extraen esos campos con funciones JSON de MySQL.
-- No hay rutas ni módulo de clientes registrados en el código actual. `customer_id` se acepta y persiste, pero no se verifica su existencia o pertenencia.
+- El módulo de clientes permite crear y listar clientes, pero todavía no tiene actualización ni eliminación. Las contraseñas se hashean al crear y no se incluyen en las respuestas.
 - El controlador de preferencia de pago no declara guard de autenticación. Su contrato incluye información de empresa y una clave privada, por lo que no debe exponerse directamente a clientes no confiables. (Es un webhook que lo utiliza Mercadopago).
 - CORS no usa `ALLOWED_ORIGINS`, y `synchronize` permanece habilitado en producción salvo que el despliegue cambie la configuración.
 
@@ -155,6 +165,7 @@ src/
 │   ├── company/            # Empresas, contexto y asociaciones
 │   └── tenant/             # Resolución de empresa por request
 └── modules/
+    ├── customers/          # Entidad y módulo; CRUD pendiente
     ├── products/           # Catálogo e imágenes
     ├── orders/             # Órdenes, estados y webhooks
     ├── payments/           # Mercado Pago

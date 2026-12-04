@@ -17,78 +17,80 @@ const toBoolean = ({ value }: { value: unknown }) => {
 };
 
 export class FindProductsQueryDto {
-  @ApiPropertyOptional({
-    description: 'Identificador del producto',
-    example: 25,
-  })
+  @ApiPropertyOptional({ description: 'Filtra por empresa en operaciones administrativas' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @IsPositive()
-  id?: number;
+  tenant_id?: number;
 
+  @ApiPropertyOptional({ description: 'Identificador del producto' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsPositive()
+  @IsNumber()
+  id?: number;
+  
+  @ApiPropertyOptional({ description: 'Texto de búsqueda por términos' })
   @IsOptional()
   @IsString()
-  @ApiPropertyOptional({ description: 'Texto de búsqueda por términos' })
   q?: string;
 
+  @ApiPropertyOptional({ description: 'Alias de q para buscar por nombre' })
   @IsOptional()
   @IsString()
-  @ApiPropertyOptional({ description: 'Alias de q para buscar por nombre' })
   name?: string;
 
+  @ApiPropertyOptional({ description: 'Parametro para clasificar busquedas' })
   @IsOptional()
   @IsString()
-  @ApiPropertyOptional({ description: 'Parametro para clasificar busquedas' })
   topic?: string;
 
+  @ApiPropertyOptional({ 
+    description: 'Número de página, comenzando en 1',
+    default: 1,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(1)
-  @ApiPropertyOptional({ example: 1, default: 1 })
-  page = 1;
+  page: number;
 
+  @ApiPropertyOptional({ 
+    description: 'Número de elementos por página, entre 1 y 100',
+    default: 20, 
+    maximum: 100
+  })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(1)
   @Max(100)
-  @ApiPropertyOptional({ example: 12, default: 12, maximum: 100 })
-  limit = 12;
+  limit: number;
 
+  @ApiPropertyOptional({ description: 'Precio mínimo del producto' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  @ApiPropertyOptional({ example: 100 })
   minPrice?: number;
 
+  @ApiPropertyOptional({ description: 'Precio máximo del producto' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  @ApiPropertyOptional({ example: 1000 })
   maxPrice?: number;
 
+  @ApiPropertyOptional({ description: 'Indica si el producto está activo' })
   @IsOptional()
   @Transform(toBoolean)
   @IsBoolean()
-  @ApiPropertyOptional({ description: 'Alias de status' })
   isActive?: boolean;
 
+  @ApiPropertyOptional({ description: 'true para productos con stock' })
   @IsOptional()
   @Transform(toBoolean)
   @IsBoolean()
-  @ApiPropertyOptional({ description: 'true para productos con stock' })
   stock?: boolean;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @IsPositive()
-  @ApiPropertyOptional({
-    description: 'Filtra por company en operaciones administrativas',
-  })
-  tenant_id?: number;
 }

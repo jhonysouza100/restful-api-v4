@@ -2,10 +2,14 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Customer } from '../../customers/entities/customer.entity';
 import { PaymentStatusEnum } from '../../payments/enum/payment-status.enum';
+import { CompanyEntity } from '../../../core/company/entities/company.entity';
 import { OrderItemInterface } from '../interfaces/order-item.interface';
 import { OrderPaymentInterface } from '../interfaces/order-payment.interface';
 import { OrderShipmentInterface } from '../interfaces/order-shipment.interface';
@@ -16,10 +20,24 @@ export class Order {
   id: number;
 
   @Column({ name: 'customer_id', nullable: true })
-  customer_id?: number;
+  customer_id?: number | null;
+
+  @ManyToOne(() => Customer, (customer) => customer.orders, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'customer_id' })
+  customer?: Customer;
 
   @Column({ name: 'tenant_id' })
   tenant_id: number;
+
+  @ManyToOne(() => CompanyEntity, (company) => company.orders, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+  })
+  @JoinColumn({ name: 'tenant_id' })
+  company!: CompanyEntity;
 
   @Column('json')
   items: OrderItemInterface[];

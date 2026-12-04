@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 import { env } from './common/config/env.config';
 import { ThrottlerBehindProxyGuard } from './common/guards/trottler.guard';
 import { CoreModule } from './core/core.module';
+import { CustomersModule } from './modules/customers/customers.module';
 import { EmailsModule } from './modules/emails/emails.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -36,6 +37,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
     }),
     EmailsModule,
     CoreModule,
+    CustomersModule,
     PaymentsModule,
     ProductsModule,
     UploadsModule,

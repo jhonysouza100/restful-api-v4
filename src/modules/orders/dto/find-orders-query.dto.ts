@@ -12,19 +12,13 @@ import {
 import { PaymentStatusEnum } from '../../payments/enum/payment-status.enum';
 
 export class FindOrdersQueryDto {
-  @ApiProperty({
-    description: 'ID de la empresa propietaria de las órdenes',
-    example: 1,
-  })
+  @ApiProperty({ description: 'ID de la empresa propietaria de las órdenes' })
   @Type(() => Number)
   @IsNumber()
   @IsPositive()
   tenant_id!: number;
 
-  @ApiPropertyOptional({
-    description: 'Identificador de la orden',
-    example: 25,
-  })
+  @ApiPropertyOptional({ description: 'Identificador de la orden' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
@@ -33,19 +27,17 @@ export class FindOrdersQueryDto {
 
   @ApiPropertyOptional({
     description: 'Número de página, comenzando en 1',
-    example: 1,
     default: 1,
   })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(1)
-  page = 1;
+  page: number;
 
   @ApiPropertyOptional({
     description: 'Cantidad de órdenes por página, entre 1 y 100',
-    example: 20,
-    default: 20,
+    default: 24,
     maximum: 100,
   })
   @IsOptional()
@@ -53,40 +45,28 @@ export class FindOrdersQueryDto {
   @IsNumber()
   @Min(1)
   @Max(100)
-  limit = 6;
+  limit: number;
 
-  @ApiPropertyOptional({
-    description: 'Precio total mínimo de la orden',
-    example: 1000,
-  })
+  @ApiPropertyOptional({ description: 'Precio total mínimo de la orden' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
   min_price?: number;
 
-  @ApiPropertyOptional({
-    description: 'Precio total máximo de la orden',
-    example: 5000,
-  })
+  @ApiPropertyOptional({ description: 'Precio total máximo de la orden' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
   max_price?: number;
 
-  @ApiPropertyOptional({
-    description: 'Fecha inicial inclusiva en formato ISO 8601',
-    example: '2026-09-01',
-  })
+  @ApiPropertyOptional({ description: 'Fecha inicial inclusiva en formato ISO 8601' })
   @IsOptional()
   @IsDateString()
   from?: string;
 
-  @ApiPropertyOptional({
-    description: 'Fecha final inclusiva en formato ISO 8601',
-    example: '2026-09-14',
-  })
+  @ApiPropertyOptional({ description: 'Fecha final inclusiva en formato ISO 8601' })
   @IsOptional()
   @IsDateString()
   to?: string;
