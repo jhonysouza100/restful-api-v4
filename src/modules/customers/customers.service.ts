@@ -10,6 +10,7 @@ import { hashPassword } from '../../common/utils/bcrypt.util';
 import { CompaniesService } from '../../core/company/companies.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { FindCustomersQueryDto } from './dto/find-customers-query.dto';
+import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { Customer } from './entities/customer.entity';
 
 type MySqlDriverError = Error & { code?: string };
@@ -181,5 +182,88 @@ export class CustomersService {
         hasPreviousPage: query.page > 1,
       },
     };
+  }
+
+  async findOne(id: number, tenant_id: number) {
+    await this.companiesService.findOneByAdmin(tenant_id);
+
+    const customer = await this.customersRepository.findOne({
+      where: { id, company: { id: tenant_id } },
+      relations: { company: true },
+    });
+
+    if (!customer) {
+      throw new HttpException(
+        `Cliente ${id} no encontrado`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    return customer;
+  }
+
+  async update(
+    id: number,
+    data: UpdateCustomerDto,
+    tenant_id: number,
+  ) {
+    await this.companiesService.findOneByAdmin(tenant_id);
+
+    const customer = await this.customersRepository.findOne({
+      where: { id, company: { id: tenant_id } },
+    });
+
+    if (!customer) {
+      throw new HttpException(
+        `Cliente ${id} no encontrado`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    let hashedPassword: string | undefined;
+    if (data.password !== undefined) {
+      hashedPassword = await hashPassword(data.password);
+    }
+
+    const address =
+      data.address !== undefined
+        ? { ...customer.address, ...data.address }
+        : customer.address;
+
+    await this.customersRepository.update(
+      { id, company: { id: tenant_id } },
+      {
+        ...data,
+        password: hashedPassword,
+        address,
+      },
+    );
+
+    throw new HttpException(
+      `Cliente ${id} actualizado`,
+      HttpStatus.OK,
+    );
+  }
+
+  async remove(id: number, tenant_id: number) {
+    await this.companiesService.findOneByAdmin(tenant_id);
+
+    const customer = await this.customersRepository.findOne({
+      where: { id, company: { id: tenant_id } },
+    });
+
+    if (!customer) {
+      throw new HttpException(
+        `Cliente ${id} no encontrado`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    await this.customersRepository.remove(customer);
+
+    throw new HttpException(
+      `Cliente ${id} eliminado`,
+      HttpStatus.OK,
+    );
   }
 }

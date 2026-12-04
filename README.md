@@ -41,6 +41,23 @@ npm test
 npm run test:e2e
 ```
 
+Actualmente no hay archivos `*.spec.ts` en el workspace, por lo que `npm test` finaliza sin pruebas unitarias ejecutadas.
+
+## Estado general del proyecto
+
+La API sigue una arquitectura modular de NestJS:
+
+- `core/` contiene autenticación, administradores, compañías y resolución de tenant.
+- `modules/` agrupa el dominio de clientes, productos, órdenes, pagos, envíos, correos y uploads.
+- `TypeORM` administra las entidades y usa una base MySQL.
+- Los roles se aplican con decoradores propios sobre controladores y `JWT`.
+- Los administradores operan dentro de compañías asociadas mediante `admin_companies`.
+- Las rutas públicas identificadas por tenant usan `x-api-key` o el dominio de origen.
+- La configuración de entorno se valida con Zod al iniciar la aplicación.
+- Swagger documenta la API en `/docs`.
+
+El CRUD administrativo de clientes ya está disponible. Las operaciones buscan o modifican únicamente clientes asociados a una compañía que pertenece al administrador autenticado.
+
 ## Runtime
 
 - Prefijo API y versión URI: `/api/v1`.
@@ -60,7 +77,7 @@ Las rutas con `UseTenantGuard` resuelven la empresa usando, en este orden:
 1. `x-api-key`.
 2. El header `Origin`, comparado con el dominio guardado de la empresa.
 
-Las compañías tienen una relación muchos-a-muchos con administradores mediante `admin_companies`. Al crear una empresa se vincula al administrador autenticado; productos, clientes y órdenes pertenecen a una empresa. Una empresa puede tener muchas órdenes; la relación usa la columna existente `orders.tenant_id` y restringe eliminar una empresa mientras tenga órdenes. `Customer` incluye documento de identidad, edad, nacionalidad, teléfono y domicilio JSON (`streetNumber` como altura, `streetName`, `neighborhood`, `city`, `province`, `country`). El módulo permite listar clientes paginados, pero todavía no tiene CRUD completo. Una orden puede estar asociada a un cliente y, si se elimina el cliente, la relación se establece en `NULL`; al crearla, el servicio valida que el cliente pertenezca a la misma empresa.
+Las compañías tienen una relación muchos-a-muchos con administradores mediante `admin_companies`. Al crear una empresa se vincula al administrador autenticado; productos, clientes y órdenes pertenecen a una empresa. Una empresa puede tener muchas órdenes; la relación usa la columna existente `orders.tenant_id` y restringe eliminar una empresa mientras tenga órdenes. `Customer` incluye documento de identidad, edad, nacionalidad, teléfono y domicilio JSON (`streetNumber` como altura, `streetName`, `neighborhood`, `city`, `province`, `country`). El módulo permite crear, listar, buscar, actualizar y eliminar clientes dentro de una empresa. Una orden puede estar asociada a un cliente y, si se elimina el cliente, la relación se establece en `NULL`; al crearla, el servicio valida que el cliente pertenezca a la misma empresa.
 
 Ejemplo mínimo de creación de orden:
 
@@ -106,6 +123,9 @@ Todas las rutas de la tabla están bajo `/api/v1`. La columna de acceso describe
 | `GET` | `/orders/:id` | Decorador `ADMIN` | Busca una orden por ID e incluye los datos del cliente asociado, excepto su contraseña. |
 | `GET` | `/customers?tenant_id=:id&page=1&limit=12` | Decorador `ADMIN` | Lista clientes paginados de una empresa asociada al administrador; nunca incluye contraseñas. |
 | `POST` | `/customers` | Decorador `ADMIN` | Crea un cliente para la empresa indicada por `tenant_id`; la contraseña se almacena hasheada. |
+| `GET` | `/customers/:id?tenant_id=:id` | Decorador `ADMIN` | Busca un cliente por ID dentro de la empresa indicada. |
+| `PATCH` | `/customers/:id?tenant_id=:id` | Decorador `ADMIN` | Actualiza los campos editables de un cliente dentro de la empresa indicada. |
+| `DELETE` | `/customers/:id?tenant_id=:id` | Decorador `ADMIN` | Elimina un cliente dentro de la empresa indicada. |
 | `POST` | `/orders` | Tenant | Crea orden y preferencia de pago; puede incluir `customer_id`. |
 | `POST` | `/orders/admin` | Decorador `ADMIN` | Crea una orden para una empresa indicada por `tenant_id`, previa verificación de pertenencia al administrador autenticado. |
 | `POST` | `/orders/free-shipping` | Tenant | Crea orden sin calcular el costo de envío. |
@@ -124,7 +144,9 @@ Todas las rutas de la tabla están bajo `/api/v1`. La columna de acceso describe
 - La creación, actualización y eliminación individual de productos reciben `tenant_id` como query parameter; el servicio verifica que la empresa esté asociada al administrador autenticado.
 - `GET /orders` requiere `tenant_id`, verifica que la empresa pertenezca al administrador autenticado y admite `order_id`, `page`, `limit`, `min_price`, `max_price`, `from`, `to` y `status`. `status` filtra `payment.order_status` usando valores de `PaymentStatusEnum`: `APROBADO`, `PENDIENTE`, `ACREDITADO`, `COMPLETADO` y `CANCELADO`.
 - `GET /customers` requiere `tenant_id`, verifica la pertenencia de la empresa al administrador y admite `page`, `limit` (máximo 100), `q`, `name`, `email`, `identity`, `age`, `minAge`, `maxAge`, `nationality`, `phone`, `streetNumber`, `streetName`, `neighborhood`, `city`, `province`, `country` y `postalCode`.
-- `POST /customers` recibe `tenant_id` en el cuerpo y verifica que la empresa pertenezca al administrador autenticado. El correo es único por empresa.
+- `POST /customers` recibe `tenant_id` en el cuerpo y verifica que la empresa pertenezca al administrador autenticado.
+- `GET`, `PATCH` y `DELETE /customers/:id` reciben `tenant_id` como query parameter. El tenant identifica el contexto de la operación y no forma parte del DTO de actualización.
+- `UpdateCustomerDto` reutiliza los campos editables de `CreateCustomerDto` y excluye `tenant_id`. Las contraseñas enviadas en una actualización se vuelven a hashear.
 - `Order.tenant_id` es la columna de unión de la relación `Order.company`; las altas usan el tenant del contexto validado y las actualizaciones por ID comprueban que la empresa propietaria pertenezca al administrador.
 - La orden no tiene una columna de estado general. El estado de negocio asociado al pago se guarda en `payment.order_status`; `payment.status` y `payment.status_detail` conservan los datos reportados por Mercado Pago. El historial de envío se guarda en `shipment.deliveryStatus` como una lista de objetos `{ "date": "...", "status": "..." }`.
 - `shipment.deliveryStatus[].status` usa `ShipmentStatusEnum`: `pending`, `preparing`, `ready_pickup`, `shipped`, `in_transit`, `out_delivery`, `delivered`, `failed_attempt`, `returned` y `cancelled`.
@@ -150,7 +172,7 @@ Las operaciones web usan el tenant validado por TenantGuard; las administrativas
 ## Limitaciones conocidas
 
 - Los estados de pago y envío están dentro de columnas JSON; los filtros de órdenes extraen esos campos con funciones JSON de MySQL.
-- El módulo de clientes permite crear y listar clientes, pero todavía no tiene actualización ni eliminación. Las contraseñas se hashean al crear y no se incluyen en las respuestas.
+- No hay pruebas unitarias ni e2e versionadas actualmente; tampoco existen pruebas específicas para los nuevos flujos de clientes.
 - El controlador de preferencia de pago no declara guard de autenticación. Su contrato incluye información de empresa y una clave privada, por lo que no debe exponerse directamente a clientes no confiables. (Es un webhook que lo utiliza Mercadopago).
 - CORS no usa `ALLOWED_ORIGINS`, y `synchronize` permanece habilitado en producción salvo que el despliegue cambie la configuración.
 
@@ -165,11 +187,11 @@ src/
 │   ├── company/            # Empresas, contexto y asociaciones
 │   └── tenant/             # Resolución de empresa por request
 └── modules/
-    ├── customers/          # Entidad y módulo; CRUD pendiente
+    ├── customers/          # Entidad, filtros y CRUD administrativo
     ├── products/           # Catálogo e imágenes
     ├── orders/             # Órdenes, estados y webhooks
     ├── payments/           # Mercado Pago
     ├── shipments/          # MiCorreo
-    ├── emails/              # SMTP
-    └── uploads/             # Servicio Cloudinary
+    ├── emails/             # SMTP Nodemailer
+    └── uploads/            # Cloudinary
 ```
