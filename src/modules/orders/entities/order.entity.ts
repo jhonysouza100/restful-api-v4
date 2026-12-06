@@ -7,9 +7,9 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { CompanyEntity } from '../../../core/company/entities/company.entity';
 import { Customer } from '../../customers/entities/customer.entity';
 import { PaymentStatusEnum } from '../../payments/enum/payment-status.enum';
-import { CompanyEntity } from '../../../core/company/entities/company.entity';
 import { OrderItemInterface } from '../interfaces/order-item.interface';
 import { OrderPaymentInterface } from '../interfaces/order-payment.interface';
 import { OrderShipmentInterface } from '../interfaces/order-shipment.interface';

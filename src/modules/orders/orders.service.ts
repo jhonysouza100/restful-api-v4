@@ -105,6 +105,7 @@ export class OrdersService {
 
     const [data, total] = await this.ordersRepo.findAndCount({
       where,
+      relations: { customer: true },
       order: { createdAt: 'DESC' },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
