@@ -33,7 +33,7 @@ export class FindOrdersQueryDto {
   @Type(() => Number)
   @IsNumber()
   @Min(1)
-  page: number;
+  page?: number;
 
   @ApiPropertyOptional({
     description: 'Cantidad de órdenes por página, entre 1 y 100',
@@ -45,7 +45,7 @@ export class FindOrdersQueryDto {
   @IsNumber()
   @Min(1)
   @Max(100)
-  limit: number;
+  limit?: number;
 
   @ApiPropertyOptional({ description: 'Precio total mínimo de la orden' })
   @IsOptional()

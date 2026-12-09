@@ -56,8 +56,8 @@ export class ProductsService {
 
   async findAll(query: FindProductsQueryDto = new FindProductsQueryDto()) {
     // /products?q=play 5&page=1&limit=20&minPrice=100&maxPrice=1500&isActive=true&stock=true
-    const page = query.page;
-    const limit = query.limit;
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 24;
     const search = (query.q ?? query.name ?? '').trim();
     const topic = query.topic?.trim();
     const terms = search.split(/\s+/).filter(Boolean);

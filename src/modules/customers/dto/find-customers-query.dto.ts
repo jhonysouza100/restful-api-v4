@@ -23,21 +23,23 @@ export class FindCustomersQueryDto {
     description: 'Número de página, comenzando en 1',
     default: 1,
   })
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  page: number;
+  page?: number;
 
   @ApiPropertyOptional({
     description: 'Cantidad de clientes por página, entre 1 y 100',
     default: 24,
     maximum: 100,
   })
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
-  limit: number;
+  limit?: number;
 
   @ApiPropertyOptional({
     description:

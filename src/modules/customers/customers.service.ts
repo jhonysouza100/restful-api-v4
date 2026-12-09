@@ -53,6 +53,9 @@ export class CustomersService {
       throw new BadRequestException('minAge no puede ser mayor que maxAge');
     }
 
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 24;
+
     const queryBuilder = this.customersRepository
       .createQueryBuilder('customer')
       .innerJoin('customer.company', 'company')
@@ -71,8 +74,8 @@ export class CustomersService {
       ])
       .where('company.id = :tenantId', { tenantId: query.tenant_id })
       .orderBy('customer.createdAt', 'DESC')
-      .skip((query.page - 1) * query.limit)
-      .take(query.limit);
+      .skip((page - 1) * limit)
+      .take(limit);
 
     if (query.q) {
       const search = `%${query.q}%`;
@@ -169,17 +172,17 @@ export class CustomersService {
 
     const [data, total] = await queryBuilder.getManyAndCount();
 
-    const totalPages = Math.ceil(total / query.limit);
+    const totalPages = Math.ceil(total / limit);
 
     return {
       data,
       count: {
-        page: query.page,
-        limit: query.limit,
+        page,
+        limit,
         total,
         totalPages,
-        hasNextPage: query.page < totalPages,
-        hasPreviousPage: query.page > 1,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
       },
     };
   }
@@ -202,11 +205,7 @@ export class CustomersService {
     return customer;
   }
 
-  async update(
-    id: number,
-    data: UpdateCustomerDto,
-    tenant_id: number,
-  ) {
+  async update(id: number, data: UpdateCustomerDto, tenant_id: number) {
     await this.companiesService.findOneByAdmin(tenant_id);
 
     const customer = await this.customersRepository.findOne({
@@ -239,10 +238,7 @@ export class CustomersService {
       },
     );
 
-    throw new HttpException(
-      `Cliente ${id} actualizado`,
-      HttpStatus.OK,
-    );
+    throw new HttpException(`Cliente ${id} actualizado`, HttpStatus.OK);
   }
 
   async remove(id: number, tenant_id: number) {
@@ -261,9 +257,6 @@ export class CustomersService {
 
     await this.customersRepository.remove(customer);
 
-    throw new HttpException(
-      `Cliente ${id} eliminado`,
-      HttpStatus.OK,
-    );
+    throw new HttpException(`Cliente ${id} eliminado`, HttpStatus.OK);
   }
 }

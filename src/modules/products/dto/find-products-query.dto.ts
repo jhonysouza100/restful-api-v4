@@ -46,7 +46,7 @@ export class FindProductsQueryDto {
   @IsString()
   topic?: string;
 
-  @ApiPropertyOptional({ 
+  @ApiPropertyOptional({
     description: 'Número de página, comenzando en 1',
     default: 1,
   })
@@ -54,19 +54,19 @@ export class FindProductsQueryDto {
   @Type(() => Number)
   @IsNumber()
   @Min(1)
-  page: number;
+  page?: number;
 
-  @ApiPropertyOptional({ 
+  @ApiPropertyOptional({
     description: 'Número de elementos por página, entre 1 y 100',
-    default: 20, 
-    maximum: 100
+    default: 24,
+    maximum: 100,
   })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(1)
   @Max(100)
-  limit: number;
+  limit?: number;
 
   @ApiPropertyOptional({ description: 'Precio mínimo del producto' })
   @IsOptional()

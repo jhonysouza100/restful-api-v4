@@ -103,25 +103,28 @@ export class OrdersService {
       where.createdAt = LessThanOrEqual(to);
     }
 
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 24;
+
     const [data, total] = await this.ordersRepo.findAndCount({
       where,
       relations: { customer: true },
       order: { createdAt: 'DESC' },
-      skip: (query.page - 1) * query.limit,
-      take: query.limit,
+      skip: (page - 1) * limit,
+      take: limit,
     });
 
-    const totalPages = Math.ceil(total / query.limit);
+    const totalPages = Math.ceil(total / limit);
 
     return {
       data,
       count: {
-        page: query.page,
-        limit: query.limit,
+        page,
+        limit,
         total,
         totalPages,
-        hasNextPage: query.page < totalPages,
-        hasPreviousPage: query.page > 1,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
       },
     };
   }
