@@ -25,9 +25,9 @@ export class PaymentsService {
         })),
         auto_return: 'approved',
         back_urls: {
-          success: `${data.back_urls?.success}`,
-          failure: `${data.back_urls?.failure}`,
-          pending: `${data.back_urls?.pending}`,
+          success: `${data.back_urls?.success || `${data.company.domain}/payment/mercadopago`}`,
+          failure: `${data.back_urls?.failure || `${data.company.domain}/payment/mercadopago`}`,
+          pending: `${data.back_urls?.pending || `${data.company.domain}/payment/mercadopago`}`,
         },
         external_reference: data.order_id.toString(),
         notification_url: `${env.SERVER_URL}/api/v1/orders/confirm/mercadopago`,

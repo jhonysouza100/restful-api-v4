@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
@@ -85,20 +85,23 @@ class CompanyDto {
 }
 
 class BackUrlsDto {
-  @ApiProperty({ example: 'https://miapp.com/success' })
+  @ApiPropertyOptional({ example: 'https://miapp.com/success' })
+  @IsOptional()
   @IsString()
   @IsUrl()
-  success!: string;
+  success?: string;
 
-  @ApiProperty({ example: 'https://miapp.com/failure' })
+  @ApiPropertyOptional({ example: 'https://miapp.com/failure' })
+  @IsOptional()
   @IsString()
   @IsUrl()
-  failure!: string;
+  failure?: string;
 
-  @ApiProperty({ example: 'https://miapp.com/pending' })
+  @ApiPropertyOptional({ example: 'https://miapp.com/pending' })
+  @IsOptional()
   @IsString()
   @IsUrl()
-  pending!: string;
+  pending?: string;
 }
 
 class PaymentMethodIdDto {
