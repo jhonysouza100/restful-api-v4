@@ -595,6 +595,11 @@ export class OrdersService {
         company: this.tenantContext.getCompanyName(),
         private_key: this.tenantContext.getTanantMercadopago(),
         domain: this.tenantContext.getCompanyDomain()
+      },
+      back_urls: {
+        success: data.payment?.back_urls?.success || `${this.tenantContext.getCompanyDomain()}/payment`,
+        failure: data.payment?.back_urls?.failure || `${this.tenantContext.getCompanyDomain()}/payment`,
+        pending: data.payment?.back_urls?.pending || `${this.tenantContext.getCompanyDomain()}/payment`
       }
     }
 

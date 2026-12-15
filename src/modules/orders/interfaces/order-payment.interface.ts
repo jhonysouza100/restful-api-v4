@@ -9,4 +9,9 @@ export class OrderPaymentInterface {
   order_status?: PaymentStatusEnum;
   status?: string;
   status_detail?: string;
+  back_urls?: {
+    success?: string;
+    failure?: string;
+    pending?: string;
+  };
 }

@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -35,6 +35,23 @@ export class CretateOrderItemsDto {
   quantity: number;
 }
 
+class BackUrlsDto {
+  @ApiProperty({ example: 'https://miapp.com/payment/success' })
+  @IsString()
+  @IsOptional()
+  success?: string;
+
+  @ApiProperty({ example: 'https://miapp.com//payment/failure' })
+  @IsString()
+  @IsOptional()
+  failure?: string;
+
+  @ApiProperty({ example: 'https://miapp.com/payment/pending' })
+  @IsString()
+  @IsOptional()
+  pending?: string;
+}
+
 export class CreateOrderPaymentDto {
   @ApiProperty({
     description: 'Método de pago que se desea utilizar para la orden de compra',
@@ -43,6 +60,16 @@ export class CreateOrderPaymentDto {
   @IsOptional()
   @IsString()
   method?: PaymentMethodsEnum;
+
+
+  @ApiPropertyOptional({
+    description: 'URLs de retorno para el flujo de pago',
+    type: BackUrlsDto,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BackUrlsDto)
+  back_urls?: BackUrlsDto;
 }
 
 export class CreateOrderShipmentDto {
